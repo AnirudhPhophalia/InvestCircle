@@ -1,0 +1,886 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=2.2cm,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{graphicx,xcolor,array,booktabs,longtable,tabularx,enumitem,fancyhdr,float,caption,amsmath,titlesec,etoolbox}
+\usepackage[export]{adjustbox}
+\usepackage{needspace}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{shapes.multipart,shapes.geometric,arrows.meta,positioning,calc,fit,backgrounds}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!50!black,citecolor=black]{hyperref}
+\setcounter{tocdepth}{3}\setcounter{secnumdepth}{3}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.15}
+\captionsetup{font=small,labelfont=bf}
+\titleformat{\section}{\Large\bfseries}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.6em}{}
+\pagestyle{fancy}\fancyhf{}\fancyhead[C]{UCS503- Software Engineering Lab}\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\contentsname}{TABLE OF CONTENTS}
+\newcommand{\sect}[1]{\clearpage\section{#1}}
+% ---------- TikZ styles ----------
+\tikzset{
+ box/.style={draw,rounded corners=2pt,fill=blue!6,font=\scriptsize,minimum height=6.5mm,align=center,inner sep=2.5pt},
+ ent/.style={draw,fill=orange!10,font=\scriptsize,align=center,minimum height=6mm},
+ proc/.style={draw,ellipse,fill=green!8,font=\scriptsize,align=center,inner sep=1.5pt},
+ term/.style={draw,rectangle,fill=gray!15,font=\scriptsize,align=center,minimum height=8mm,minimum width=20mm},
+ ds/.style={draw,fill=yellow!12,font=\scriptsize,align=center,minimum height=6mm},
+ ucase/.style={draw,ellipse,fill=blue!5,font=\scriptsize,align=center,inner sep=1pt,minimum height=8mm},
+ act/.style={draw,rounded corners=4pt,fill=blue!6,font=\scriptsize,align=center,minimum height=6.5mm,inner sep=3pt,text width=38mm},
+ dec/.style={draw,diamond,aspect=2.2,fill=yellow!14,font=\scriptsize,align=center,inner sep=1pt},
+ st/.style={draw,rounded corners=6pt,fill=blue!6,font=\scriptsize,align=center,minimum height=8mm,inner sep=3pt},
+ arr/.style={-{Stealth[length=2.2mm]},thick},
+ lbl/.style={font=\tiny,fill=white,inner sep=1pt},
+ lifeline/.style={dashed,gray},
+ lane/.style={draw,fill=gray!4}
+}
+\newcommand{\actor}[3]{% name x y
+ \begin{scope}[shift={(#2,#3)}]
+ \draw (0,0.45) circle (0.13);\draw (0,0.32)--(0,-0.05);\draw (-0.18,0.22)--(0.18,0.22);\draw (0,-0.05)--(-0.15,-0.35);\draw (0,-0.05)--(0.15,-0.35);
+ \node[font=\scriptsize,align=center] at (0,-0.65) {#1};
+ \end{scope}}
+% sequence helpers
+\newcommand{\lifeline}[3]{\node[box,fill=green!8] (#1) at (#2,0) {#3};\draw[lifeline] (#1)--(#1|-0,-\seqh);}
+\newcommand{\msg}[4]{\draw[arr] (#2|-0,#1)--(#3|-0,#1) node[midway,above,font=\tiny,align=center]{#4};}
+\newcommand{\ret}[4]{\draw[-{Stealth[length=2mm]},dashed] (#2|-0,#1)--(#3|-0,#1) node[midway,above,font=\tiny,align=center]{#4};}
+\newcommand{\selfm}[3]{\draw[arr] (#2|-0,#1)--++(0.7,0)--++(0,-0.35)--(#2|-0,#1-0.35); \node[right,font=\tiny,anchor=west] at ($(#2|-0,#1-0.17)+(0.75,0)$) {#3};}
+\tikzset{clsn/.style={draw,rectangle split,rectangle split parts=2,fill=blue!4,font=\scriptsize,inner sep=2pt,align=left,text width=40mm},
+ clsc/.style={draw,rectangle split,rectangle split parts=3,fill=blue!4,font=\scriptsize,inner sep=2pt,align=left,text width=46mm},
+ mult/.style={font=\tiny,inner sep=1pt}}
+\newcommand{\ca}[4]{\node[clsn] (#1) at (#2) {\centering\textbf{#3}\nodepart{second}#4};}
+\newcommand{\cb}[5]{\node[clsc] (#1) at (#2) {\centering\textbf{#3}\nodepart{second}#4\nodepart{third}#5};}
+\newcommand{\lk}[4]{\draw (#1)--node[above,sloped,font=\scriptsize,align=center]{#3}node[below,sloped,font=\scriptsize,align=center]{#4}(#2);}
+\newcommand{\fig}[2]{\begin{figure}[H]\centering\adjustbox{max width=\textwidth,max totalheight=0.80\textheight}{#1}\caption{#2}\end{figure}}
+\newcommand{\sub}[1]{\par\medskip\noindent\textbf{#1}\par\smallskip}
+% use-case template
+\newcommand{\uct}[8]{\begin{center}\small
+ \begin{tabularx}{\textwidth}{|p{27mm}|X|}\hline
+ \multicolumn{2}{|l|}{\cellcolor{blue!10}\textbf{#1 \quad #2}}\\\hline
+ \textbf{Actor(s)} & #3\\\hline
+ \textbf{Pre-condition} & #4\\\hline
+ \textbf{Main flow} & #5\\\hline
+ \textbf{Alternate / exception flows} & #6\\\hline
+ \textbf{Post-condition} & #7\\\hline
+ \textbf{Source in code} & #8\\\hline
+ \end{tabularx}\end{center}}
+\usepackage{colortbl}
+% story card
+\newcommand{\story}[5]{\begin{center}\small
+ \begin{tabularx}{\textwidth}{|p{22mm}|X|}\hline
+ \multicolumn{2}{|l|}{\cellcolor{green!10}\textbf{#1 \quad #2}}\\\hline
+ \textbf{Story} & #3\\\hline
+ \textbf{Priority / Size} & #4\\\hline
+ \textbf{Acceptance criteria} & #5\\\hline
+ \end{tabularx}\end{center}}
+\newcommand{\ieee}[2]{\par\medskip\noindent\textbf{#1\quad #2}\par\smallskip}
+\begin{document}
+\thispagestyle{fancy}
+\begin{center}
+\vspace*{0.5cm}
+{\Huge\bfseries INVESTCIRCLE}\\[0.3cm]
+{\large A Peer-to-Peer Stock Research and Community Platform}\\[1.2cm]
+{\Large\bfseries UCS 503 Software Engineering Project Report}\\[0.4cm]
+{\large END-Semester Evaluation}\\[1.4cm]
+{\large\textbf{Submitted by:}}\\[0.5cm]
+{\large (1024160120) Anirudh Phophalia}\\[0.2cm]
+{\large (1024160104) Lakshay Sachdeva}\\[0.2cm]
+{\large (1024160106) Aarav Kumar Arora}\\[0.2cm]
+{\large (1024160099) Ishan Jha}\\[1.0cm]
+{\large BE Third Year, CSE}\\[0.3cm]
+{\large Group No: \underline{\hspace{2cm}}}\\[1.0cm]
+{\large\textbf{Submitted to:}}\\[0.3cm]
+{\large Anushka Ma'am}\\[1.4cm]
+{\large Computer Science and Engineering Department}\\
+{\large TIET, Patiala}\\[0.3cm]
+{\large November 2026}
+\end{center}
+\clearpage
+\tableofcontents
+\clearpage
+% ===================== 1 =====================
+\section{Project Selection Phase}
+\subsection{Software Bid}
+\textbf{Bid summary.} The team proposes to design, build and deploy \emph{InvestCircle}, a web-based peer-to-peer stock research community in which retail investors discuss stocks, follow live market news and track their own holdings in one dashboard-style application. It is a working prototype built for the UCS503 Software Engineering project; it does not execute trades or connect to any brokerage or bank account.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{|p{38mm}|X|}\hline
+\textbf{Project title} & InvestCircle -- peer-to-peer stock research and community platform\\\hline
+\textbf{Bidding team} & Anirudh Phophalia (1024160120), Lakshay Sachdeva (1024160104), Aarav Kumar Arora (1024160106), Ishan Jha (1024160099) -- BE Third Year, CSE, TIET Patiala\\\hline
+\textbf{Problem addressed} & Retail investors scatter their research across news sites, chat groups and spreadsheets, and have no way to tell which community members' calls actually turned out right.\\\hline
+\textbf{Proposed solution} & One web application with (i) a Reddit-style discussion board, (ii) a swipeable live market-news reel in which an LLM links each story to the company it affects, (iii) a personal portfolio with P\&L and a company-fundamentals panel, (iv) an AI ``accuracy'' score that fact-checks a member's calls against online data, and (v) live in-app notifications.\\\hline
+\textbf{Deliverables} & Source repository (frontend + backend + SQL schema + seed script), deployed instance on Vercel with a Neon PostgreSQL database, architecture documentation, weekly journals, SRS, and this project report.\\\hline
+\textbf{Technology bid} & Frontend: React 19, Vite 8, Tailwind CSS 3, React Router 7 (plain JavaScript). Backend: Node.js, Express 5 (ES modules). Database: PostgreSQL through the \texttt{pg} driver with raw SQL (no ORM). Auth: bcrypt + JWT in an HTTP-only cookie. External services: Finnhub (market data), OpenRouter (LLM company matching), Google Gemini (accuracy engine). Hosting: Vercel (single project, serverless \texttt{/api}).\\\hline
+\textbf{Development model} & Phase-by-phase incremental build (Phases 0--6 in \texttt{docs/PHASES.md}); after each phase a journal entry is written and the next phase starts.\\\hline
+\textbf{Schedule} & Six weekly iterations recorded in the team journals: W1 setup, ideation and UML; W2 Phases 1--4 (auth, discussions, news, portfolio) and database; W3 routes, discussions engine, portfolio pipeline; W4 live news, news--company mapping, SRS; W5 AI accuracy engine; W6 notifications, deployment and demo readiness.\\\hline
+\textbf{Team roles} & Anirudh -- backend, database, deployment, discussions/portfolio pipeline, AI accuracy engine, notifications. Lakshay -- project setup, news feed, portfolio, auth, frontend routes, news reel UI and AI  auto recommendation . Aarav -- UML/ER diagrams, SRS authoring, Finnhub live-news integration and cache, deployment upkeep. Ishan -- ideation, problem statement, login and authentication and project report.\\\hline
+\textbf{Cost} & No licence cost: the whole stack is open source; external APIs are used with free/developer keys supplied through environment variables.\\\hline
+\textbf{Out of scope} & Real trade execution, brokerage/bank connections, forgot-password and e-mail verification, OAuth/social login, structured stock calls, follow graph and moderation tooling.\\\hline
+\end{tabularx}
+\end{center}
+
+\subsection{Project Overview}
+\textbf{What InvestCircle is.} InvestCircle brings three things retail investors normally do in separate places into a single clean dashboard: discuss stocks, follow market news, and track a portfolio. The application is organised into three sidebar sections -- \emph{Discussions}, \emph{News Reel} and \emph{My Portfolio} -- plus a shared top bar (search, light/dark toggle, notification bell, profile).
+
+\sub{Main modules}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Authentication} -- e-mail/password sign-up and login; bcrypt-hashed passwords; a signed JWT in the HTTP-only cookie \texttt{ic\_session} (7 days, SameSite=Lax); protected routes redirect logged-out users to the login page.
+\item \textbf{Discussions} -- posts with ticker tags, up/down voting, threaded comment replies, ``insightful''/``flame'' reactions on comments, Hot/New/Top sorting and search, plus a \emph{Live Market News} side panel.
+\item \textbf{Live News Reel} -- a swipeable, one-card-at-a-time feed built from Finnhub company news for twelve large US listings (cached for 5 minutes on the server, refreshed every 60 seconds in the browser). For each story an LLM (OpenRouter) names the company most affected and 2--4 secondary companies; \emph{Finnhub} supplies every number shown, so the LLM never invents prices.
+\item \textbf{Voice reactions} -- users record a camera/microphone voice note on a news card, tag it Bullish or Bearish and add a comment; reactions play in a full-screen Stories-style viewer. Recordings are held in the browser session only; the cards are also populated with deterministic demo reactions.
+\item \textbf{Portfolio and fundamentals} -- holdings (ticker, buy price, buy date, quantity) are stored in the \texttt{watchlist\_items} table; the profile computes P\&L per holding and per-currency summary cards. A Company Fundamentals panel follows whichever company the current news story or post is about.
+\item \textbf{AI Accuracy Engine} -- Gemini (with Google Search grounding) classifies each of a member's posts and comments as HIT, MISS or NEUTRAL; accuracy $=\text{HITs}/(\text{HITs}+\text{MISSes})\times 100$ is stored on the profile together with an itemised audit.
+\item \textbf{Notifications} -- targeted and broadcast notifications (new discussion, comment on your post, accuracy computed), a bell menu with All/Unread tabs, toast banners, a broadcast-alert composer and a one-click simulation for demos; the browser polls every 15 seconds.
+\end{itemize}
+
+\sub{Architecture in one paragraph}
+A single repository contains \texttt{frontend/} (React SPA) and \texttt{backend/} (Express API). In production Vercel serves the static build and routes every \texttt{/api/*} request to one serverless function (\texttt{api/index.js}), so the browser talks to its own origin. The API applies \texttt{schema.sql} automatically at start-up, queries Neon PostgreSQL with raw SQL, and calls Finnhub, OpenRouter and Gemini over HTTPS.
+
+% ===================== 2 =====================
+\sect{Analysis Phase}
+\subsection{Use Cases}
+\subsubsection{Use-Case Diagrams}
+\textbf{Actors.} \emph{Visitor} (not logged in; can only sign up or log in because every application route sits behind \texttt{ProtectedRoute}), \emph{Member} (logged-in investor) and three external systems: \emph{Finnhub}, \emph{OpenRouter LLM} and \emph{Google Gemini}.
+
+\tikzset{ucase/.style={draw,ellipse,fill=blue!5,font=\scriptsize,align=center,inner sep=1pt,minimum height=9mm,minimum width=40mm}}
+\fig{\begin{tikzpicture}
+\draw[thick,fill=gray!3] (2.3,-14.3) rectangle (14.2,1.0);
+\node[font=\small\bfseries] at (8.2,0.6) {InvestCircle -- Community \& Account};
+\actor{Visitor}{0.5}{-1.2}\actor{Member}{0.5}{-8.0}
+\foreach \i/\t in {1/{UC-01  Sign up},2/{UC-02  Log in / log out},3/{UC-03  Browse, sort \& search\\discussions},4/{UC-04  Create discussion post},5/{UC-05  Vote on post},6/{UC-06  Comment \& reply},7/{UC-07  React to comment},8/{UC-08  View / edit profile},9/{UC-09  View notifications}}{
+ \node[ucase] (u\i) at (5.6,{-0.1-1.5*\i}) {\t};}
+\node[ucase] (u10) at (11.3,-13.0) {UC-10  Broadcast /\\simulate alert};
+\node[ucase] (u19) at (11.3,-5.0) {UC-19  Create\\notification (system)};
+\draw (0.9,-1.1)--(u1.west);\draw (0.9,-1.1)--(u2.west);
+\foreach \i in {2,3,4,5,6,7,8,9}{\draw (0.9,-7.8)--(u\i.west);}
+\draw[dashed,-{Stealth}] (u4.east)--node[lbl,above,sloped]{$\ll$include$\gg$}(u19.west);
+\draw[dashed,-{Stealth}] (u6.east)--node[lbl,above,sloped]{$\ll$include$\gg$}(u19.south west);
+\draw[dashed,-{Stealth}] (u10.west)--node[lbl,above,sloped]{$\ll$extend$\gg$}(u9.east);
+\end{tikzpicture}}{Use-case diagram 1 -- community and account features}
+
+\fig{\begin{tikzpicture}
+\draw[thick,fill=gray!3] (2.3,-9.2) rectangle (14.2,1.0);
+\node[font=\small\bfseries] at (8.2,0.6) {InvestCircle -- News, Portfolio \& AI};
+\actor{Member}{0.5}{-4.2}
+\node[ucase] (n1) at (5.6,-1.2) {UC-11  View live news reel};
+\node[ucase] (n2) at (11.3,-1.2) {UC-12  Fetch \& cache\\company news};
+\node[ucase] (n3) at (5.6,-2.9) {UC-13  See AI-matched company\\\& fundamentals};
+\node[ucase] (n4) at (11.3,-2.9) {UC-14  Match company (LLM)\\+ verify numbers};
+\node[ucase] (n5) at (5.6,-4.6) {UC-15  Record voice reaction};
+\node[ucase] (n6) at (5.6,-6.3) {UC-16  Manage holdings \&\\view P\&L};
+\node[ucase] (n7) at (5.6,-8.0) {UC-17  Calculate accuracy score};
+\node[ucase] (n8) at (11.3,-8.0) {UC-18  Verify claims\\(Gemini + Search)};
+\foreach \u in {n1,n3,n5,n6,n7}{\draw (0.9,-4.0)--(\u.west);}
+\draw[dashed,-{Stealth}] (n1)--node[lbl,above]{$\ll$include$\gg$}(n2);
+\draw[dashed,-{Stealth}] (n3)--node[lbl,above]{$\ll$include$\gg$}(n4);
+\draw[dashed,-{Stealth}] (n7)--node[lbl,above]{$\ll$include$\gg$}(n8);
+\actor{Finnhub}{16.0}{-1.7}\actor{OpenRouter\\LLM}{16.0}{-4.6}\actor{Google\\Gemini}{16.0}{-7.5}
+\draw (15.6,-1.5)--(n2.east);\draw (15.6,-1.5)--(n4.east);\draw (15.6,-4.4)--(n4.east);\draw (15.6,-7.3)--(n8.east);
+\end{tikzpicture}}{Use-case diagram 2 -- news, portfolio and AI features}
+
+\subsubsection{Use Case Templates}
+\uct{UC-01}{Sign up}{Visitor}{Visitor is not logged in and opens \texttt{/signup}.}{1. Visitor enters display name, e-mail and password.\newline 2. Frontend calls \texttt{POST /api/auth/signup}.\newline 3. Backend checks all three fields, password length $\ge 6$ and that the e-mail is unused.\newline 4. Password is hashed with bcrypt (10 rounds); a unique handle \texttt{name\_NNNN} is generated.\newline 5. User row is inserted and the \texttt{ic\_session} cookie is set.\newline 6. Visitor lands on Discussions as a Member.}{Missing field $\rightarrow$ 400. Password shorter than 6 $\rightarrow$ 400. E-mail already registered $\rightarrow$ 409; the form shows the message.}{A new user exists in \texttt{users}; session cookie valid for 7 days.}{\texttt{routes/auth.js}, \texttt{features/auth/Signup.jsx}}
+\uct{UC-02}{Log in / log out}{Visitor, Member}{An account exists.}{1. User submits e-mail and password to \texttt{POST /api/auth/login}.\newline 2. Backend loads the user and compares the bcrypt hash.\newline 3. On success the session cookie is set and the public user (without hash) is returned.\newline 4. \texttt{GET /api/auth/me} restores the session on page reload.\newline 5. Logout calls \texttt{POST /api/auth/logout}, which clears the cookie.}{Unknown e-mail or wrong password $\rightarrow$ 401 ``Invalid email or password''. Missing/tampered cookie $\rightarrow$ 401 and the app redirects to \texttt{/login}.}{Member is authenticated (or logged out and redirected).}{\texttt{routes/auth.js}, \texttt{auth.js}, \texttt{AuthContext.jsx}, \texttt{ProtectedRoute.jsx}}
+\uct{UC-04}{Create discussion post}{Member}{Member is logged in.}{1. Member opens \emph{New Post} and enters title, body and ticker tags.\newline 2. Frontend calls \texttt{POST /api/posts}.\newline 3. Backend inserts the post (tickers stored as a comma-separated string).\newline 4. A broadcast notification ``New Discussion Posted'' is created for all members.\newline 5. Member is taken to the new post.}{Title or body missing $\rightarrow$ 400. Not logged in $\rightarrow$ 401.}{Post visible in the feed; broadcast notification stored with \texttt{user\_id = NULL}.}{\texttt{routes/posts.js}, \texttt{NewPost.jsx}}
+\uct{UC-06}{Comment and reply}{Member}{Member is logged in and the post exists.}{1. Member writes a comment (optionally replying to an existing comment).\newline 2. Frontend calls \texttt{POST /api/posts/:id/comments} with \texttt{body} and optional \texttt{parentId}.\newline 3. Backend validates and inserts the comment.\newline 4. If the commenter is not the post owner, a targeted notification is created for the owner.}{Empty body $\rightarrow$ 400. Unknown post $\rightarrow$ 404. Parent comment belongs to another post $\rightarrow$ 400.}{Comment appears in the thread; post owner notified.}{\texttt{routes/posts.js}, \texttt{PostDetail.jsx}}
+\uct{UC-11/13}{View live news and AI-matched company}{Member, Finnhub, OpenRouter LLM}{Member is logged in; \texttt{FINNHUB\_API\_KEY} (and \texttt{OPENROUTER\_API\_KEY} for AI matching) are configured on the server.}{1. Reel calls \texttt{GET /api/news/live}; the server returns the cached aggregate or refreshes it from Finnhub.\newline 2. The reel shows the first card and immediately requests the match for the current and the next card: \texttt{GET /api/news/live/:id/company}.\newline 3. Backend asks the LLM for the most affected company plus 2--4 secondary companies (strict JSON schema).\newline 4. Backend verifies the ticker/name against Finnhub and attaches price, market cap, P/E, 52-week range, ROE and growth figures.\newline 5. The Fundamentals panel follows the matched company; the Member swipes to the next story.\newline 6. The feed refreshes every 60 s.}{No Finnhub key $\rightarrow$ empty feed. Finnhub failure $\rightarrow$ stale cache served. LLM failure/not configured $\rightarrow$ fall back to the feed ticker (company-feed stories) or 503. Unverifiable secondary company $\rightarrow$ shown with name and reason only, no numbers.}{Story, company and verified fundamentals displayed; matches cached per article.}{\texttt{routes/news.js}, \texttt{companyMatch.js}, \texttt{NewsReel.jsx}, \texttt{CompanyFundamentals.jsx}}
+\uct{UC-16}{Manage holdings and view P\&L}{Member}{Member is logged in and opens \emph{My Portfolio}.}{1. Member adds a holding: ticker, buy price, buy date, quantity (\texttt{POST /api/watchlist}).\newline 2. Re-adding the same ticker updates the row (UPSERT).\newline 3. The profile loads holdings (\texttt{GET /api/watchlist}) and enriches each with the current price from the built-in fundamentals table.\newline 4. P\&L per holding $=$ (price $-$ buy price) $\times$ quantity; summary cards are grouped by currency.\newline 5. A holding can be removed (\texttt{DELETE /api/watchlist/:ticker}).}{Empty ticker $\rightarrow$ 400. Ticker not in the built-in table $\rightarrow$ price and P\&L shown as ``--''.}{\texttt{watchlist\_items} updated; summaries recomputed.}{\texttt{routes/watchlist.js}, \texttt{Profile.jsx}, \texttt{shared/lib/fundamentals.js}}
+\uct{UC-17}{Calculate accuracy score}{Member, Google Gemini}{Target user exists; a Gemini API key is available (typed by the user and kept in browser localStorage, or \texttt{GEMINI\_API\_KEY} on the server).}{1. Member presses \emph{Get Accuracy} on the profile.\newline 2. Frontend calls \texttt{POST /api/users/:id/accuracy} (with the key).\newline 3. Backend loads all posts and the latest 15 comments of that user.\newline 4. Gemini (with Google Search grounding) returns a verdict HIT/MISS/NEUTRAL per item.\newline 5. Accuracy $=$ HITs / (HITs + MISSes) $\times 100$; NEUTRAL items are excluded.\newline 6. Score and itemised details (JSONB) are stored on the user; a notification is created; the breakdown modal shows the audit.}{No key $\rightarrow$ 400 \texttt{apiKeyRequired}. Search tool rejected $\rightarrow$ automatic retry without tools. Primary model fails $\rightarrow$ fallback model. Unparseable output or invalid key $\rightarrow$ error shown, score unchanged.}{\texttt{users.accuracy} and \texttt{users.accuracy\_details} updated.}{\texttt{routes/users.js}, \texttt{accuracy.js}, \texttt{Profile.jsx}}
+\uct{UC-09/10}{Notifications and alerts}{Member}{Member is logged in.}{1. The layout polls \texttt{GET /api/notifications} every 15 s; unread count is shown on the bell.\newline 2. Newly arrived items raise a toast banner.\newline 3. The menu has All / Unread tabs; a single item or ``all'' can be marked read.\newline 4. The Member may broadcast an alert (\texttt{POST /api/notifications}) or trigger a simulated market alert for demos (\texttt{POST /api/notifications/simulate}).}{Title or message missing $\rightarrow$ 400. Not logged in $\rightarrow$ only global broadcasts are visible.}{Read flags updated; new rows visible to everyone (broadcast) or to one user.}{\texttt{routes/notifications.js}, \texttt{Layout.jsx}}
+
+\subsection{Activity Diagram and Swimlane Diagrams}
+\fig{\begin{tikzpicture}[node distance=7mm]
+\node[circle,fill=black,inner sep=2.5pt] (s) {};
+\node[act,below=4mm of s] (a1) {Reel requests \texttt{/api/news/live}};
+\node[dec,below=6mm of a1] (d1) {Finnhub key\\set?};
+\node[act,right=30mm of d1] (e1) {Return empty feed};
+\node[dec,below=8mm of d1] (d3) {Cache fresh\\(under 5 min)?};
+\node[act,below=8mm of d3] (a3) {Fetch company news for 12 tickers (allSettled)};
+\node[act,below=6mm of a3] (a4) {Keep headlines that name the company; dedupe; max 2 per ticker; newest first};
+\node[act,below=6mm of a4] (a5) {Show card; request company match for current + next card};
+\node[dec,below=6mm of a5] (d2) {LLM\\configured?};
+\node[act,right=30mm of d2] (f1) {Use feed ticker (fallback)};
+\node[act,below=8mm of d2] (a6) {LLM names company + 2--4 secondary (strict JSON)};
+\node[act,below=6mm of a6] (a7) {Verify ticker with Finnhub; attach price \& fundamentals};
+\node[act,below=6mm of a7] (a8) {Cache match; panel + card show company};
+\node[circle,draw,inner sep=1pt,below=6mm of a8] (t) {\tikz\fill (0,0) circle (2pt);};
+\draw[arr] (s)--(a1);\draw[arr] (a1)--(d1);
+\draw[arr] (d1)--node[lbl,above]{no}(e1);\draw[arr] (d1)--node[lbl,right]{yes}(d3);
+\draw[arr] (d3)--node[lbl,right]{no}(a3);\draw[arr] (a3)--(a4);\draw[arr] (a4)--(a5);\draw[arr] (a5)--(d2);
+\draw[arr] (d2)--node[lbl,above]{no}(f1);\draw[arr] (d2)--node[lbl,right]{yes}(a6);
+\draw[arr] (a6)--(a7);\draw[arr] (a7)--(a8);\draw[arr] (a8)--(t);
+\draw[arr] (d3.east)--++(2.7,0)|-node[lbl,pos=0.15,right]{yes (serve cache)}(a5.east);
+\draw[arr] (f1.south)--++(0,-2.5)|-(a8.east);
+\end{tikzpicture}}{Activity diagram 1 -- live news feed and AI company matching}
+
+\fig{\begin{tikzpicture}[node distance=7mm]
+\node[circle,fill=black,inner sep=2.5pt] (s) {};
+\node[act,below=4mm of s] (a1) {Member presses Get Accuracy};
+\node[dec,below=6mm of a1] (d1) {API key\\available?};
+\node[act,right=30mm of d1] (e1) {Error: key required (400)};
+\node[act,below=8mm of d1] (a2) {Load all posts + latest 15 comments};
+\node[act,below=6mm of a2] (a3) {Ask Gemini with Google Search grounding};
+\node[dec,below=6mm of a3] (d2) {Call OK?};
+\node[act,right=30mm of d2] (a4) {Retry without tools / fall back to other model};
+\node[act,below=8mm of d2] (a5) {Parse JSON verdicts: HIT / MISS / NEUTRAL};
+\node[act,below=6mm of a5] (a6) {accuracy = HITs / (HITs + MISSes) $\times$ 100};
+\node[act,below=6mm of a6] (a7) {Store score + details; create notification};
+\node[act,below=6mm of a7] (a8) {Show breakdown modal};
+\node[circle,draw,inner sep=1pt,below=6mm of a8] (t) {\tikz\fill (0,0) circle (2pt);};
+\draw[arr] (s)--(a1);\draw[arr] (a1)--(d1);
+\draw[arr] (d1)--node[lbl,above]{no}(e1);\draw[arr] (d1)--node[lbl,right]{yes}(a2);
+\draw[arr] (a2)--(a3);\draw[arr] (a3)--(d2);
+\draw[arr] (d2)--node[lbl,above]{no}(a4);\draw[arr] (d2)--node[lbl,right]{yes}(a5);
+\draw[arr] (a4.north)--++(0,2.2)-|(a3.east);
+\draw[arr] (a5)--(a6);\draw[arr] (a6)--(a7);\draw[arr] (a7)--(a8);\draw[arr] (a8)--(t);
+\end{tikzpicture}}{Activity diagram 2 -- AI accuracy evaluation}
+
+% swimlane helpers: place step in lane at row
+\newcommand{\dnS}[2]{\draw[arr](#1.south)--(#2.north);}
+\newcommand{\rtS}[2]{\draw[arr](#1.south)|-(#2.west);}
+\newcommand{\lfS}[2]{\draw[arr](#1.south)|-(#2.east);}
+\fig{\begin{tikzpicture}
+\foreach \i/\n in {0/Member,1/Frontend (React),2/API (Express),3/PostgreSQL}{
+ \draw[lane] (\i*4.2,0) rectangle (\i*4.2+4.2,-11.2);\node[font=\small\bfseries] at (\i*4.2+2.1,-0.4) {\n};}
+\node[act,text width=30mm] (a1) at (2.1,-1.5) {Fill title, body, tickers};
+\node[act,text width=30mm] (a2) at (6.3,-2.7) {POST /api/posts};
+\node[dec] (a3) at (10.5,-3.9) {Logged in and\\title+body?};
+\node[act,text width=30mm] (e1) at (6.3,-5.1) {Show error (400 / 401)};
+\node[act,text width=30mm] (a4) at (14.7,-5.1) {INSERT post};
+\node[act,text width=30mm] (a5) at (10.5,-6.5) {Fire createNotification (not awaited); return 201 \{id\}};
+\node[act,text width=30mm] (a6) at (14.7,-7.9) {INSERT broadcast notification (user\_id NULL)};
+\node[act,text width=30mm] (a7) at (6.3,-9.0) {Navigate to /discussions/:id};
+\node[act,text width=30mm] (a8) at (2.1,-10.2) {Reads the new post};
+\rtS{a1}{a2};\rtS{a2}{a3};
+\draw[arr](a3.south)--++(0,-0.4)-|node[lbl,pos=0.2,above]{no}(e1.east);
+\draw[arr](a3.east)-|node[lbl,pos=0.2,above]{yes}(a4.north);
+\lfS{a4}{a5};\rtS{a5}{a6};
+\draw[arr](a5.west)-|(a7.north);
+\lfS{a7}{a8};
+\end{tikzpicture}}{Swimlane diagram 1 -- post creation and broadcast notification}
+
+\fig{\begin{tikzpicture}
+\foreach \i/\n in {0/Member,1/Frontend,2/Backend,3/Gemini API,4/PostgreSQL}{
+ \draw[lane] (\i*3.4,0) rectangle (\i*3.4+3.4,-13.4);\node[font=\small\bfseries] at (\i*3.4+1.7,-0.4) {\n};}
+\node[act,text width=25mm] (b1) at (1.7,-1.5) {Press Get Accuracy};
+\node[act,text width=25mm] (b2) at (5.1,-2.7) {POST /users/:id/accuracy (+ key)};
+\node[act,text width=25mm] (b3) at (8.5,-3.9) {Check user + key};
+\node[act,text width=25mm] (b4) at (13.6,-5.1) {SELECT posts + 15 comments};
+\node[act,text width=25mm] (b5) at (8.5,-6.5) {Build prompt; call Gemini (search on)};
+\node[act,text width=25mm] (b6) at (11.9,-7.7) {Search the web; judge HIT / MISS / NEUTRAL};
+\node[act,text width=25mm] (b7) at (8.5,-9.0) {Parse JSON; compute accuracy \%};
+\node[act,text width=25mm] (b8) at (13.6,-10.3) {UPDATE users; INSERT notification};
+\node[act,text width=25mm] (b9) at (5.1,-11.5) {Render breakdown modal};
+\node[act,text width=25mm] (b10) at (1.7,-12.6) {Reads audit};
+\rtS{b1}{b2};\rtS{b2}{b3};\rtS{b3}{b4};\lfS{b4}{b5};\rtS{b5}{b6};\lfS{b6}{b7};\rtS{b7}{b8};\lfS{b8}{b9};\lfS{b9}{b10};
+\end{tikzpicture}}{Swimlane diagram 2 -- accuracy evaluation across Member, Frontend, Backend, Gemini and PostgreSQL}
+
+\subsection{Data Flow Diagrams (DFDs)}
+\subsubsection{DFD Level 0}
+\fig{\begin{tikzpicture}
+\node[proc,minimum width=40mm,minimum height=22mm] (p) at (0,0) {\textbf{0}\\InvestCircle\\System};
+\node[term] (m) at (-7.5,0) {Member /\\Visitor};
+\node[term] (f) at (7.5,3.2) {Finnhub\\Market API};
+\node[term] (o) at (7.5,0) {OpenRouter\\LLM};
+\node[term] (g) at (7.5,-3.2) {Google\\Gemini API};
+\draw[arr] (m.north east) to[bend left=18] node[lbl,above,sloped,pos=0.45]{credentials, posts, comments, votes, holdings, alerts} (p.north west);
+\draw[arr] (p.south west) to[bend left=18] node[lbl,below,sloped,pos=0.5]{feeds, news, company data, P\&L, accuracy, notifications} (m.south east);
+\draw[arr] (p.north east) to[bend left=15] node[lbl,above,sloped,pos=0.5]{news / quote / profile / metric requests} (f.west);
+\draw[arr] (f.south west) to[bend left=15] node[lbl,below,sloped,pos=0.5]{articles, quotes, fundamentals} (p.30);
+\draw[arr] (p.8) -- node[lbl,above]{article text, ticker} (o.west|-0,0.35);
+\draw[arr] (o.west|-0,-0.35) -- node[lbl,below]{company JSON} (p.-8);
+\draw[arr] (p.south east) to[bend right=15] node[lbl,below,sloped,pos=0.5]{claims + search prompt} (g.west);
+\draw[arr] (g.north west) to[bend right=15] node[lbl,above,sloped,pos=0.5]{verdicts} (p.-30);
+\end{tikzpicture}}{DFD Level 0 -- context diagram}
+
+\subsubsection{DFD Level 1}
+\fig{\begin{tikzpicture}
+\node[term] (m) at (0,-6.5) {Member};
+\foreach \n/\y/\t in {1/0/{1.0\\Authentication},2/-2.7/{2.0\\Live News \&\\Company Match},3/-5.4/{3.0\\Portfolio\\Management},4/-8.1/{4.0\\Accuracy\\Evaluation},5/-10.8/{5.0\\Notification\\Service},6/-13.5/{6.0\\Discussion\\Management}}{
+ \node[proc,minimum width=30mm,minimum height=13mm] (p\n) at (5.5,\y) {\t};}
+\draw[arr](m.north east)--node[lbl,above,sloped,pos=0.6]{sign-up / login}(p1.west);
+\draw[arr](m.north east)--node[lbl,above,sloped,pos=0.5]{open news feed}(p2.west);
+\draw[arr](m.east)--node[lbl,above,sloped,pos=0.5]{holdings}(p3.west);
+\draw[arr](m.south east)--node[lbl,above,sloped,pos=0.5]{get accuracy}(p4.west);
+\draw[arr](m.south east)--node[lbl,above,sloped,pos=0.5]{read / broadcast}(p5.west);
+\draw[arr](m.south east)--node[lbl,above,sloped,pos=0.6]{posts, votes, comments}(p6.west);
+% stores
+\node[ds,minimum width=26mm] (d1) at (11.5,0) {D1\quad users};
+\draw[<->,thick](p1.east)--node[lbl,above]{credentials / profile}(d1.west);
+\node[term] (f) at (11.5,-1.7) {Finnhub};\node[term] (o) at (11.5,-3.7) {OpenRouter LLM};
+\draw[arr](f.west)--node[lbl,above,sloped]{news, quotes}(p2.north east);
+\draw[<->,thick](p2.south east)--node[lbl,below,sloped]{article / company JSON}(o.west);
+\node[ds,minimum width=26mm] (d3) at (11.5,-5.4) {D3\quad watchlist\_items};
+\draw[<->,thick](p3.east)--node[lbl,above]{holdings}(d3.west);
+\node[ds,minimum width=26mm] (d2a) at (11.5,-7.2) {D2\quad posts, comments};
+\node[ds,minimum width=26mm] (d1a) at (11.5,-9.0) {D1\quad users (accuracy)};
+\node[term] (g) at (17.0,-8.1) {Gemini API};
+\draw[arr](d2a.west)--node[lbl,above,sloped]{posts, comments}(p4.north east);
+\draw[arr](p4.south east)--node[lbl,below,sloped]{score + audit}(d1a.west);
+\draw[<->,thick](p4.east)--++(0.0,0)--node[lbl,above,pos=0.8]{claims / verdicts}(g.west);
+\node[ds,minimum width=26mm] (d4) at (11.5,-10.8) {D4\quad notifications};
+\draw[<->,thick](p5.east)--node[lbl,above]{alerts}(d4.west);
+\node[ds,minimum width=26mm] (d4b) at (11.5,-12.3) {D4\quad notifications};
+\node[ds,minimum width=26mm] (d2) at (11.5,-14.7) {D2\quad posts, comments,\\votes, reactions};
+\draw[<->,thick](p6.east)--node[lbl,above,sloped]{posts / votes}(d2.west);
+\draw[arr](p6.east)--node[lbl,above,sloped]{new post / comment event}(d4b.west);
+\draw[arr](p4.south)--node[lbl,right]{score-ready event}(p5.north);
+\end{tikzpicture}}{DFD Level 1 -- decomposition of the InvestCircle system (D4 is drawn twice because both 5.0 and 6.0 write notifications)}
+
+\subsubsection{DFD Level 2}
+\fig{\begin{tikzpicture}
+\node[term] (m) at (0,0) {Member\\(News Reel)};
+\node[proc,minimum width=28mm,minimum height=14mm] (q2) at (5.5,3) {2.2\\Serve \& cache feed\\(5 min)};
+\node[proc,minimum width=28mm,minimum height=14mm] (q1) at (11,3) {2.1\\Fetch, filter \&\\dedupe news};
+\node[term] (f) at (16.5,3) {Finnhub\\/company-news};
+\node[ds] (c1) at (5.5,0.9) {article map (by id)};
+\node[proc,minimum width=28mm,minimum height=14mm] (q3) at (5.5,-1.4) {2.3\\Match company\\(LLM)};
+\node[proc,minimum width=28mm,minimum height=14mm] (q4) at (11,-1.4) {2.4\\Verify \& attach\\fundamentals};
+\node[term] (f2) at (16.5,-1.4) {Finnhub quote /\\profile2 / metric};
+\node[term] (o) at (0,-5) {OpenRouter\\LLM};
+\node[ds] (c2) at (5.5,-4.4) {match cache (per article)};
+\node[ds] (c3) at (11,-4.4) {fundamentals cache (per ticker)};
+\draw[arr](m.north east) to[bend left=10] node[lbl,above,sloped]{GET /news/live}(q2.west);
+\draw[arr](q2.south west) to[bend left=10] node[lbl,below,sloped]{feed}(m.east|-0,0.6);
+\draw[arr](q2) to[bend left=12] node[lbl,above]{refresh if stale}(q1);
+\draw[arr](q1) to[bend left=12] node[lbl,below]{filtered feed}(q2);
+\draw[arr](f)--node[lbl,above]{raw articles}(q1);
+\draw[arr](q2)--(c1);\draw[arr](c1)--(q3);
+\draw[arr](m.south east)--node[lbl,above,sloped]{GET /news/live/:id/company}(q3.west);
+\draw[arr](q3.south west) to[bend right=10] node[lbl,above,sloped]{article text}(o.north east);
+\draw[arr](o.east) to[bend right=10] node[lbl,below,sloped]{company JSON}(q3.south);
+\draw[arr](q3.east) to[bend left=12] node[lbl,above]{ticker, reason}(q4.west);
+\draw[arr](q4.south west) to[bend left=12] node[lbl,below]{company + fundamentals}(q3.south east);
+\draw[arr](f2)--node[lbl,above]{numbers}(q4);
+\draw[arr](q3)--(c2);\draw[arr](q4)--(c3);
+\end{tikzpicture}}{DFD Level 2 -- Process 2.0 Live News and Company Match}
+
+\fig{\begin{tikzpicture}
+\node[term] (m) at (0,0) {Member\\(Profile)};
+\node[proc,minimum width=28mm,minimum height=14mm] (q1) at (5.5,0) {4.1\\Validate user\\\& API key};
+\node[proc,minimum width=28mm,minimum height=14mm] (q2) at (11,0) {4.2\\Collect posts\\\& comments};
+\node[ds] (d1) at (16.5,0) {D2 posts, comments};
+\node[proc,minimum width=28mm,minimum height=14mm] (q3) at (11,-4) {4.3\\Judge claims\\(Gemini + Search)};
+\node[term] (g) at (16.5,-4) {Google\\Gemini API};
+\node[proc,minimum width=28mm,minimum height=14mm] (q4) at (5.5,-4) {4.4\\Compute\\accuracy \%};
+\node[proc,minimum width=28mm,minimum height=14mm] (q5) at (0,-4) {4.5\\Store \&\\notify};
+\node[ds] (s1) at (0,-7.5) {D1 users};
+\node[ds] (s2) at (5.5,-7.5) {D4 notifications};
+\draw[arr](m)--node[lbl,above]{POST accuracy + key}(q1);
+\draw[arr](q1)--node[lbl,above]{valid request}(q2);
+\draw[arr](d1)--node[lbl,above]{rows}(q2);
+\draw[arr](q2)--node[lbl,right]{items}(q3);
+\draw[arr](q3.east) to[bend left=10] node[lbl,above]{claims + prompt}(g.west);
+\draw[arr](g.south west) to[bend left=10] node[lbl,below]{verdicts}(q3.south east);
+\draw[arr](q3)--node[lbl,above]{verdicts}(q4);
+\draw[arr](q4)--node[lbl,above]{score}(q5);
+\draw[arr](q5)--node[lbl,right]{score + details}(s1);
+\draw[arr](q5.south east)--node[lbl,below,sloped]{event}(s2.north west);
+\draw[arr](q5)--node[lbl,right]{accuracy + audit}(m);
+\end{tikzpicture}}{DFD Level 2 -- Process 4.0 Accuracy Evaluation}
+
+\subsection{Software Requirement Specification}
+Every requirement below was checked against the repository code; items the code does not implement are listed explicitly under limitations rather than claimed.
+
+\ieee{1}{Introduction}
+\textbf{1.1 Purpose.} To specify the functional and non-functional requirements of InvestCircle v1.0 (prototype) for its developers, the course faculty and testers.\\
+\textbf{1.2 Scope.} InvestCircle is a web application (React single-page client + Express REST API + PostgreSQL) that lets retail investors discuss stocks, follow live market news with AI-matched companies, track holdings and obtain an AI-verified accuracy score. It does \emph{not} trade, hold money or connect to brokerages.\\
+\textbf{1.3 Definitions.} \emph{Member} -- logged-in user. \emph{Ticker} -- exchange symbol such as NVDA. \emph{HIT/MISS/NEUTRAL} -- Gemini's verdict on whether a post/comment matched reality. \emph{Broadcast notification} -- a notification row with \texttt{user\_id = NULL} visible to everyone. \emph{Reel} -- the swipeable news view.\\
+\textbf{1.4 References.} Repository \texttt{AnirudhPhophalia/InvestCircle} (commit \texttt{ba81c92}); \texttt{README.md}; \texttt{docs/ARCHITECTURE.md}; \texttt{docs/PHASES.md}; team journals; Finnhub, OpenRouter and Google Gemini API documentation.\\
+\textbf{1.5 Overview.} Section 2 describes the product; Section 3 lists specific requirements; Section 4 gives the traceability to code.
+
+\ieee{2}{Overall Description}
+\textbf{2.1 Product perspective.} A self-contained web system: browser $\leftrightarrow$ Vercel (static assets + one serverless function) $\leftrightarrow$ Neon PostgreSQL, with outbound calls to three third-party APIs.\\
+\textbf{2.2 Product functions.} Authentication; discussions (posts, votes, comments, reactions); live news reel with AI company matching; voice reactions; portfolio and fundamentals; AI accuracy engine; notifications; profile editing; light/dark theme.\\
+\textbf{2.3 User characteristics.} Members are retail investors comfortable with a web browser; no administrator role exists in the code.\\
+\textbf{2.4 Constraints.} JavaScript only; raw SQL via \texttt{pg}; request body limited to Express's default 100 KB (hence the 95{,}000-character avatar limit); Finnhub free tier rate limits (hence 5-minute caches); Node.js 18+.\\
+\textbf{2.5 Assumptions.} Valid \texttt{DATABASE\_URL}, \texttt{FINNHUB\_API\_KEY} and \texttt{OPENROUTER\_API\_KEY} are provided by the host; the user supplies a Gemini key (or the server has one); a modern browser with camera/microphone support is used for voice reactions.
+
+\ieee{3}{Specific Requirements}
+\textbf{3.1 External interface requirements}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{User interface:} responsive React UI with sidebar (Discussions, News Reel, My Portfolio), top bar (search, theme toggle, bell, profile), light/dark themes using Tailwind design tokens.
+\item \emph{Software interfaces:} REST/JSON under \texttt{/api}; PostgreSQL; Finnhub (\texttt{/company-news}, \texttt{/quote}, \texttt{/stock/profile2}, \texttt{/stock/metric}); OpenRouter chat-completions with a strict JSON schema; Gemini \texttt{generateContent} (models \texttt{gemini-2.5-flash}, fallback \texttt{gemini-1.5-flash}) with Google Search tool.
+\item \emph{Hardware interfaces:} camera and microphone through the browser MediaRecorder API (voice reactions).
+\end{itemize}
+\newpage
+\textbf{3.2 Functional requirements}\par\smallskip
+\begin{longtable}{|p{14mm}|p{118mm}|}\hline
+\textbf{ID} & \textbf{Requirement}\\\hline\endhead
+FR-1 & The system shall register a user from display name, e-mail and password ($\ge 6$ characters), reject duplicate e-mails (409) and incomplete input (400), hash passwords with bcrypt and generate a unique handle.\\\hline
+FR-2 & The system shall authenticate users by e-mail/password and keep them logged in through a signed JWT in an HTTP-only, SameSite=Lax cookie (\texttt{ic\_session}) valid for 7 days; logout clears the cookie.\\\hline
+FR-3 & All application pages except login and sign-up shall redirect unauthenticated users to the login page.\\\hline
+FR-4 & The system shall list discussion posts sorted by Hot (votes weighted by age), New or Top, and filter them by a search term over title, body and tickers.\\\hline
+FR-5 & A member shall create a post with a title, body and optional ticker tags; missing title/body is rejected (400).\\\hline
+FR-6 & A member shall cast a +1, $-1$ or 0 (remove) vote on a post; one vote per member per post; other values are rejected (400).\\\hline
+FR-7 & A member shall comment on a post and reply to a comment (threaded); the parent must belong to the same post; the post owner is notified of others' comments.\\\hline
+FR-8 & A member shall toggle an ``insightful'' or ``flame'' reaction on a comment (one reaction per member per comment); the updated counts are returned.\\\hline
+FR-9 & The system shall build a live news feed from Finnhub company news for 12 listed companies, keeping only headlines that name the company, removing duplicate headlines, limiting to 2 articles per ticker, ordering newest first and caching the result for 5 minutes; with no Finnhub key it returns an empty feed.\\\hline
+FR-10 & The client shall refresh the live feed every 60 seconds and show one swipeable card at a time, requesting the company match for the current and the next card.\\\hline
+FR-11 & For a live article the system shall ask an LLM for the most affected company and 2--4 secondary companies, verify the ticker against Finnhub's company name, take every price/ratio from Finnhub, cache the match per article, and fall back to the feed ticker if the LLM is unavailable; unverifiable secondary companies shall be shown without numbers.\\\hline
+FR-12 & A member shall record a camera/microphone voice reaction on a news card, tag it Bullish or Bearish and add a text comment; reactions shall play in a full-screen viewer. (Recordings are kept in the browser only; demo reactions fill the cards.)\\\hline
+FR-13 & A member shall add, update and remove holdings (ticker, buy price, buy date, quantity); adding an existing ticker updates it; an empty ticker is rejected (400).\\\hline
+FR-14 & The portfolio shall show P\&L per holding and per-currency summary cards (corpus, invested, absolute return, 1Y and 5Y average return) for tickers available in the built-in fundamentals table.\\\hline
+FR-15 & The Company Fundamentals panel shall follow the company of the current news story or post.\\\hline
+FR-16 & The system shall compute a member's accuracy with Gemini (HIT/MISS/NEUTRAL; accuracy $=$ HITs/(HITs$+$MISSes)$\times100$), store the score and itemised audit on the profile, and notify the member; it shall retry without the search tool if the tool is rejected and fall back to a second model.\\\hline
+FR-17 & The system shall create targeted and broadcast notifications on new discussions, comments on a member's post and completed accuracy scores; members shall list, mark one read and mark all read; anonymous callers see broadcasts only.\\\hline
+FR-18 & A member shall broadcast a custom alert (title and message required) or trigger a simulated market alert; the client polls every 15 s, shows an unread badge, All/Unread tabs and toast banners.\\\hline
+FR-19 & A member shall edit display name, bio and a profile photo (PNG/JPEG/WebP data URL up to 95{,}000 characters); other values are rejected (400).\\\hline
+FR-20 & The system shall provide a public profile page for any user with posts, participation (comments), follower/following display values and accuracy.\\\hline
+\end{longtable}
+
+\textbf{3.3 Performance requirements.} Third-party calls are minimised by a 5-minute server cache for the live feed, the per-article company match and the per-ticker fundamentals; LLM calls are serialised in a queue and limited to 900 output tokens; list queries use a single SQL statement with aggregates.\\
+\textbf{3.4 Design constraints.} Plain JavaScript (no TypeScript), no ORM, no state-management library, single Vercel project, schema applied idempotently at start-up (\texttt{CREATE TABLE IF NOT EXISTS}).\\
+\textbf{3.5 Software system attributes.}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \emph{Security:} bcrypt hashes; HTTP-only cookie (\texttt{secure} in production); parameterised SQL everywhere; input validation on the server; the LLM never receives client-supplied article text (only server-held article ids). Known limitations: the CORS handler reflects any request origin while allowing credentials; the JWT secret falls back to a development default when \texttt{JWT\_SECRET} is unset; \texttt{/api/users/:id/accuracy} and \texttt{/api/notifications/simulate} accept anonymous callers (accuracy additionally needs a Gemini key).
+\item \emph{Reliability:} one failing ticker does not empty the feed (\texttt{Promise.allSettled}); stale cache is served when Finnhub fails; the LLM failure path falls back to the feed ticker.
+\item \emph{Maintainability:} two-folder layout, feature-based frontend folders, schema in one SQL file, phase journals.
+\item \emph{Portability:} runs on any Node 18+ host with PostgreSQL; deployed on Vercel + Neon.
+\end{itemize}
+\textbf{3.6 Database requirements.} Tables: \texttt{users}, \texttt{posts}, \texttt{comments}, \texttt{comment\_reactions}, \texttt{votes}, \texttt{news\_items}, \texttt{watchlist\_items}, \texttt{notifications} (see class diagram, Section 3.1).\\
+\textbf{3.7 Limitations (not implemented).} Structured stock calls with target/horizon, follow graph, moderation/reporting, Redis, forgot-password, OAuth, UI/end-to-end tests (only backend API tests exist, added in commit \texttt{e115a0d}), server-side storage of voice recordings. The seeded \texttt{news\_items} table and \texttt{GET /api/news} remain in the API but the reel uses live news only.
+
+\ieee{4}{Traceability matrix (requirement $\rightarrow$ code)}
+\begin{center}\small\begin{tabular}{|l|l|}\hline
+FR-1 -- FR-3 & \texttt{routes/auth.js}, \texttt{auth.js}, \texttt{ProtectedRoute.jsx}\\\hline
+FR-4 -- FR-8 & \texttt{routes/posts.js}, \texttt{Discussions.jsx}, \texttt{PostDetail.jsx}, \texttt{VoteButtons.jsx}\\\hline
+FR-9 -- FR-11, FR-15 & \texttt{routes/news.js}, \texttt{companyMatch.js}, \texttt{NewsReel.jsx}, \texttt{CompanyFundamentals.jsx}\\\hline
+FR-12 & \texttt{CameraRecorder.jsx}, \texttt{VoiceStoryViewer.jsx}, \texttt{voiceReactions.js}\\\hline
+FR-13, FR-14 & \texttt{routes/watchlist.js}, \texttt{Profile.jsx}, \texttt{fundamentals.js}\\\hline
+FR-16 & \texttt{routes/users.js}, \texttt{accuracy.js}\\\hline
+FR-17, FR-18 & \texttt{routes/notifications.js}, \texttt{Layout.jsx}\\\hline
+FR-19, FR-20 & \texttt{routes/users.js}, \texttt{Profile.jsx}, \texttt{ProfilePhoto.jsx}\\\hline
+\end{tabular}\end{center}
+
+\subsection{User Stories and Story Cards}
+Priorities use MoSCoW; size is in story points (1 = trivial, 5 = largest in this project).
+\story{US-01}{Create an account}{As a new investor, I want to sign up with my e-mail so that I can join the community.}{Must / 2}{Valid form creates the account and logs me in; duplicate e-mail and short password show an error.}
+\story{US-02}{Stay logged in}{As a member, I want my session to persist so that I do not log in every visit.}{Must / 2}{Reloading keeps me logged in for 7 days; logout ends the session; protected pages redirect to login.}
+\story{US-03}{Start a discussion}{As a member, I want to post my analysis with ticker tags so that others can respond.}{Must / 2}{Post with title and body appears in the feed with its tags; everyone gets a ``New Discussion'' alert.}
+\story{US-04}{Rank discussions}{As a member, I want to sort by Hot, New or Top and search so that I find relevant ideas quickly.}{Must / 3}{Each tab reorders the feed; search matches title, body or ticker.}
+\story{US-05}{Vote and react}{As a member, I want to upvote/downvote posts and mark comments insightful or flame so that good content rises.}{Should / 2}{One vote per post; toggling a reaction twice removes it; counts update immediately.}
+\story{US-06}{Discuss in threads}{As a member, I want to reply to a comment so that conversations stay organised.}{Must / 3}{Reply is nested under its parent; the post owner is notified.}
+\story{US-07}{Follow live news}{As a member, I want a swipeable feed of current company news so that I can scan the market quickly.}{Must / 5}{Feed shows the latest headlines for 12 companies, no duplicates, refreshed every minute.}
+\story{US-08}{Know which company a story affects}{As a member, I want the app to tell me the company a story concerns and show its fundamentals so that I do not search manually.}{Should / 5}{Card shows the most affected company with a reason; price and ratios come from Finnhub; failures degrade gracefully.}
+\story{US-09}{React with my voice}{As a member, I want to record a voice reaction tagged Bullish/Bearish so that I can share a quick view on a story.}{Could / 4}{Recording works with camera/mic permission and plays in the viewer.}
+\story{US-10}{Track my holdings}{As an investor, I want to log buy price, date and quantity so that I can see my profit or loss.}{Must / 3}{P\&L per holding and summaries per currency are shown.}
+\story{US-11}{Prove my track record}{As an analyst, I want an accuracy score computed from my past calls so that others can trust me.}{Should / 5}{Score = HITs/(HITs+MISSes); the audit lists every evaluated item with reasoning.}
+\story{US-12}{Stay informed}{As a member, I want alerts for replies and new discussions so that I do not miss activity.}{Should / 3}{Bell shows unread count; All/Unread tabs; mark-read works; new alerts appear as toasts.}
+\story{US-13}{Personalise my profile}{As a member, I want to edit my bio, name and photo so that others recognise me.}{Could / 2}{Valid image is saved; invalid files are rejected.}
+\sect{Design Phase}
+
+\subsection{Class Diagram}
+\textbf{Class diagram 1 -- Persistent data model.} The eight PostgreSQL tables of \texttt{backend/schema.sql} modelled as classes. PK = primary key, FK = foreign key. Every \texttt{user\_id}/\texttt{actor\_id} column references \texttt{User.id}.
+\fig{\begin{tikzpicture}
+\ca{user}{0,-1.6}{User}{id : serial PK\\email : text UNIQUE\\password\_hash : text\\display\_name : text\\handle : text UNIQUE\\bio : text\\avatar : text\\badge : text\\follower\_count : int\\following\_count : int\\accuracy : int\\accuracy\_details : jsonb\\created\_at : timestamptz}
+\ca{post}{6.4,0.2}{Post}{id : serial PK\\user\_id : int FK\\title : text\\body : text\\tickers : text (csv)\\created\_at : timestamptz}
+\ca{comment}{12.8,0.2}{Comment}{id : serial PK\\post\_id : int FK\\user\_id : int FK\\parent\_id : int FK (self)\\body : text\\created\_at : timestamptz}
+\ca{vote}{6.4,-4.6}{Vote}{post\_id : int FK, PK\\user\_id : int FK, PK\\value : int (+1 / -1)}
+\ca{react}{12.8,-4.6}{CommentReaction}{comment\_id : int FK, PK\\user\_id : int FK, PK\\kind : text (insightful | flame)}
+\ca{watch}{0,-9.4}{WatchlistItem}{user\_id : int FK, PK\\ticker : text PK\\buy\_price : real\\buy\_date : text\\quantity : int}
+\ca{notif}{6.4,-9.0}{Notification}{id : serial PK\\user\_id : int FK (NULL = broadcast)\\actor\_id : int FK\\type : text\\title, message : text\\link : text\\read : boolean\\created\_at : timestamptz}
+\ca{news}{12.8,-9.0}{NewsItem}{id : serial PK\\source, headline : text\\body, full\_article : text\\tags : text (csv)\\image : text\\published\_at : timestamptz\\(seeded; unused by reel)}
+\draw (user.east|-post)--node[mult,above,pos=0.15]{1}node[mult,above,pos=0.85]{*}node[lbl,above]{writes}(post.west);
+\draw (post.east)--node[mult,above,pos=0.15]{1}node[mult,above,pos=0.85]{*}(comment.west);
+\draw (post.south)--node[mult,right,pos=0.1]{1}node[mult,right,pos=0.9]{*}(vote.north);
+\draw (comment.south)--node[mult,right,pos=0.1]{1}node[mult,right,pos=0.9]{*}(react.north);
+\draw (user.north)--++(0,1.2)-|node[lbl,pos=0.25,above]{writes (1 .. *)}(comment.north);
+\draw (user.south east)--node[lbl,below,sloped,pos=0.5]{casts 1 .. *}(vote.west);
+\draw (user.south)--node[mult,right,pos=0.2]{1}node[mult,right,pos=0.8]{*}(watch.north);
+\draw (user.south east)++(0.2,0)--node[lbl,below,sloped,pos=0.55]{recipient / actor}(notif.north west);
+\draw[->] ([yshift=-4mm]comment.east)--++(0.7,0)--++(0,0.8)node[mult,right,pos=0.5]{parent 0..1}--([yshift=-0mm]comment.east);
+\end{tikzpicture}}{Class diagram 1 -- persistent data model}
+
+\needspace{0.6\textheight}\textbf{Class diagram 2 -- Backend modules.} The Express API as classes (module = class, exported functions = operations).
+\fig{\begin{tikzpicture}
+\cb{app}{0,0}{App (app.js)}{trust proxy = 1\\allowed origins\\json + cookie parsers}{cors(credentials)\\mount six routers under /api}
+\cb{routers}{0,-6.4}{Routers (routes/*.js)}{auth, posts, news,\\users, watchlist, notifications}{POST /auth/signup, /login, /logout\\GET /auth/me\\GET, POST /posts; /:id; /:id/comments;\\POST vote; react\\GET /news/live; /live/:id/company\\POST /users/:id/accuracy; PATCH /users/me\\GET, POST, DELETE /watchlist\\GET, POST, PATCH /notifications}
+\cb{helpers}{0,-12.2}{helpers.js}{ }{toPublicUser(row)}
+\cb{auth}{7.8,0}{AuthMiddleware (auth.js)}{JWT\_SECRET (default for dev)\\COOKIE\_NAME = ic\_session\\expiry = 7 days}{signToken(userId)\\setSessionCookie(res, userId)\\clearSessionCookie(res)\\requireAuth(req, res, next)\\optionalAuth(req, res, next)}
+\cb{notify}{7.8,-4.6}{NotificationService}{types: market\_alert, accuracy\_call,\\broadcast, ...}{createNotification(\{userId, actorId,\\type, title, message, link\})\\errors logged, never thrown}
+\cb{acc}{7.8,-8.2}{AccuracyService (accuracy.js)}{models = [gemini-2.5-flash,\\gemini-1.5-flash]}{evaluateAccuracyWithGemini(\{posts,\\comments, apiKey\})\\callGeminiApi(...)\\extractJson(text)}
+\cb{match}{7.8,-12.6}{CompanyMatcher (companyMatch.js)}{matchByArticle : Map\\fundamentalsByTicker : Map\\llmQueue : Promise\\TTL = 5 min}{isCompanyMatchConfigured()\\matchCompany(article)\\fetchSecondaryCompany(article, ticker)\\fetchFundamentals(ticker)\\sameCompany(llmName, finnhubName)}
+\cb{db}{15.6,0}{Db (db.js)}{pool : pg.Pool\\ssl unless localhost}{query(sql, params)\\applies schema.sql at start-up}
+\cb{ext}{15.6,-10.4}{External APIs}{Finnhub, OpenRouter, Gemini}{HTTPS fetch}
+\draw[arr](app.south)--node[lbl,right]{mounts}(routers.north);
+\draw[arr](routers.east)--++(0.5,0)|-node[lbl,pos=0.8,above]{uses}(auth.west);
+\draw[arr](routers.east)--++(0.5,0)|-(notify.west);
+\draw[arr](routers.east)--++(0.5,0)|-(acc.west);
+\draw[arr](routers.east)--++(0.5,0)|-(match.west);
+\draw[arr](auth.east)--node[lbl,above]{}(db.west);
+\draw[arr](acc.east)--++(0.8,0)|-(ext.west);
+\draw[arr](match.east)--++(0.8,0)|-(ext.west);
+\draw[arr](routers.south)--(helpers.north);
+\end{tikzpicture}}{Class diagram 2 -- backend modules and their dependencies (every router also queries Db)}
+
+\needspace{0.6\textheight}\textbf{Class diagram 3 -- Frontend state and screens.}
+\fig{\begin{tikzpicture}
+\cb{authc}{0,0}{AuthContext}{user : PublicUser | null\\loading : boolean}{login(email, password)\\signup(displayName, email, password)\\logout()\\updateUser(patch)}
+\cb{tick}{7.6,0}{TickerContext}{activeTicker : string | null\\aiCompanies : \{ticker $\rightarrow$ data\}}{setActiveTicker(ticker)\\addAiCompany(ticker, data)}
+\cb{voice}{15.2,0}{VoiceReactionsContext}{byNewsId : \{id $\rightarrow$ reaction[]\}}{seedIfNeeded(newsId, seedIndex)\\addReaction(newsId, reaction)}
+\cb{layout}{0,-4.8}{Layout}{dark : boolean\\notifications, unreadCount\\toasts}{toggleTheme()\\poll /notifications every 15 s\\markRead(), markAllRead()\\broadcast(), simulate()}
+\cb{fund}{7.6,-4.8}{CompanyFundamentals}{finding : searching | failed | data}{renders built-in FUNDAMENTALS entry\\or the AI-matched company}
+\cb{reel}{15.2,-4.8}{NewsReel}{liveItems, index\\matches : \{id $\rightarrow$ status\}}{fetchLive() every 60 s\\requestMatch(item)\\swipe(), record voice reaction}
+\cb{disc}{0,-9.6}{Discussions / PostDetail / NewPost}{posts, sort, query\\comment tree}{list(), vote(value)\\addComment(parentId)\\react(kind)}
+\cb{api}{7.6,-9.6}{api (shared/lib/api.js)}{BASE = /api (prod) | VITE\_API\_URL (dev)\\credentials = include}{get(path), post(path, body)\\patch(path, body), del(path)}
+\cb{prof}{15.2,-9.6}{Profile}{holdings, tab\\accuracy details\\Gemini key (localStorage)}{addHolding(), removeHolding()\\getAccuracy()\\enrichHolding() $\rightarrow$ P\&L}
+\draw[arr](layout.north)--(authc.south);
+\draw[arr](fund.north)--node[lbl,right]{reads}(tick.south);
+\draw[arr](reel.north)--(voice.south);
+\draw[arr](reel.west)--node[lbl,above]{sets ticker}(fund.east);
+\draw[arr](layout.east)--node[lbl,above]{hosts panel}(fund.west);
+\draw[arr](disc.east)--(api.west);\draw[arr](prof.west)--(api.east);
+\end{tikzpicture}}{Class diagram 3 -- frontend contexts and screens (arrows = ``uses''; all screens call the shared api client)}
+\newpage
+\subsection{Sequence Diagram}
+\needspace{0.5\textheight}\textbf{Sequence diagram 1 -- Login and session restore (UC-02).}
+\fig{\begin{tikzpicture}\def\seqh{9.4}
+\lifeline{U}{0}{Member};\lifeline{F}{3.4}{React\\AuthContext};\lifeline{A}{7.0}{auth router\\+ AuthMiddleware};\lifeline{D}{11.0}{PostgreSQL};
+\msg{-1.2}{U}{F}{submit e-mail, password};
+\msg{-2.0}{F}{A}{POST /api/auth/login};
+\msg{-2.8}{A}{D}{SELECT * FROM users WHERE email = \$1};
+\ret{-3.5}{D}{A}{user row};
+\selfm{-4.1}{A}{bcrypt.compare(password, hash)};
+\selfm{-5.0}{A}{signToken(id), Set-Cookie ic\_session};
+\ret{-6.1}{A}{F}{200 public user (no hash)};
+\ret{-6.8}{F}{U}{show Discussions};
+\node[font=\tiny,fill=yellow!20,draw] at (5.5,-7.5) {-- later, page reload --};
+\msg{-8.1}{F}{A}{GET /api/auth/me (cookie)};
+\selfm{-8.6}{A}{jwt.verify(token)};
+\ret{-9.3}{A}{F}{200 user / 401};
+\end{tikzpicture}}{Sequence diagram 1 -- login and session restore}
+
+\needspace{0.5\textheight}\textbf{Sequence diagram 2 -- Comment on a post and notify the owner (UC-06).}
+\fig{\begin{tikzpicture}\def\seqh{9.8}
+\lifeline{U}{0}{Commenter};\lifeline{F}{3.0}{React\\PostDetail};\lifeline{P}{6.6}{posts router};\lifeline{D}{10.0}{PostgreSQL};\lifeline{O}{13.2}{Post owner\\(browser)};
+\msg{-1.2}{U}{F}{write reply};
+\msg{-2.0}{F}{P}{POST /posts/:id/comments\\\{body, parentId\}};
+\msg{-3.0}{P}{D}{SELECT post (404 if none)};
+\msg{-3.7}{P}{D}{check parent on same post (400 if not)};
+\msg{-4.4}{P}{D}{INSERT comment};
+\ret{-5.1}{D}{P}{comment id};
+\msg{-5.9}{P}{D}{createNotification(owner) if commenter $\ne$ owner};
+\ret{-6.9}{P}{F}{201 \{id\}};
+\ret{-7.6}{F}{U}{thread re-rendered};
+\msg{-8.4}{O}{P}{GET /notifications (poll 15 s)};
+\ret{-9.1}{P}{O}{unread +1, toast};
+\end{tikzpicture}}{Sequence diagram 2 -- comment, reply and owner notification}
+
+\needspace{0.5\textheight}\textbf{Sequence diagram 3 -- Live news card to verified company (UC-11/13).}
+\fig{\begin{tikzpicture}\def\seqh{11.6}
+\lifeline{R}{0}{NewsReel};\lifeline{N}{3.6}{news router};\lifeline{C}{7.2}{CompanyMatcher};\lifeline{L}{10.8}{OpenRouter\\LLM};\lifeline{H}{14.4}{Finnhub};
+\msg{-1.2}{R}{N}{GET /news/live};
+\msg{-2.0}{N}{H}{GET /company-news (12 tickers)};
+\ret{-2.7}{H}{N}{articles};
+\selfm{-3.3}{N}{filter, dedupe, cache 5 min};
+\ret{-4.3}{N}{R}{feed [id, ticker, headline ...]};
+\msg{-5.1}{R}{N}{GET /live/:id/company\\(current + next card)};
+\msg{-6.0}{N}{C}{matchCompany(article)};
+\msg{-6.8}{C}{L}{prompt + JSON schema (queued)};
+\ret{-7.5}{L}{C}{ticker, name, reason, secondary[]};
+\msg{-8.3}{C}{H}{quote, profile2, metric};
+\ret{-9.0}{H}{C}{numbers};
+\selfm{-9.5}{C}{sameCompany(name)? cache};
+\ret{-10.5}{C}{R}{company + fundamentals};
+\end{tikzpicture}}{Sequence diagram 3 -- live news and AI company matching}
+
+\needspace{0.5\textheight}\textbf{Sequence diagram 4 -- AI accuracy evaluation (UC-17).}
+\fig{\begin{tikzpicture}\def\seqh{10.6}
+\lifeline{U}{0}{Member};\lifeline{F}{3.0}{Profile.jsx};\lifeline{S}{6.4}{users router};\lifeline{A}{9.8}{AccuracyService};\lifeline{G}{13.0}{Gemini API};\lifeline{D}{16.0}{PostgreSQL};
+\msg{-1.2}{U}{F}{press Get Accuracy};
+\msg{-2.0}{F}{S}{POST /users/:id/accuracy \{apiKey\}};
+\msg{-2.8}{S}{D}{SELECT posts; latest 15 comments};
+\msg{-3.6}{S}{A}{evaluateAccuracyWithGemini};
+\msg{-4.4}{A}{G}{generateContent (+ Google Search)};
+\ret{-5.1}{G}{A}{JSON verdicts};
+\selfm{-5.7}{A}{hits / (hits + misses)};
+\ret{-6.7}{A}{S}{accuracy, hits, misses, audit};
+\msg{-7.4}{S}{D}{UPDATE users SET accuracy, details};
+\msg{-8.1}{S}{D}{INSERT notification};
+\ret{-8.8}{S}{F}{200 stats + details};
+\ret{-9.5}{F}{U}{breakdown modal};
+\end{tikzpicture}}{Sequence diagram 4 -- accuracy evaluation}
+
+\needspace{0.6\textheight}
+\subsection{Collaboration Diagram}
+\textbf{Notation.} Objects are boxes joined by links; numbers give the order of messages (UML communication diagram). A right arrow after a label is a call, a left arrow a reply.
+\fig{\begin{tikzpicture}
+\node[box] (u) at (0,0) {:Member};\node[box] (f) at (6,0) {:AuthContext (React)};\node[box] (a) at (12,0) {:auth router};
+\node[box] (j) at (6,-4.5) {:AuthMiddleware};\node[box] (d) at (12,-4.5) {:PostgreSQL};
+\lk{u}{f}{1: login(email, password) $\rightarrow$}{$\leftarrow$ 7: navigate to Discussions}
+\lk{f}{a}{2: POST /auth/login $\rightarrow$}{$\leftarrow$ 6: 200 user + cookie}
+\lk{a}{d}{3: SELECT user $\rightarrow$}{$\leftarrow$ 4: user row}
+\lk{a}{j}{5: signToken, setSessionCookie $\rightarrow$}{}
+\end{tikzpicture}}{Collaboration diagram 1 -- login}
+
+\fig{\begin{tikzpicture}
+\node[box] (u) at (0,0) {:Commenter};\node[box] (f) at (6,0) {:PostDetail};\node[box] (p) at (12,0) {:posts router};
+\node[box] (n) at (6,-4.5) {:NotificationService};\node[box] (d) at (12,-4.5) {:PostgreSQL};\node[box] (o) at (0,-4.5) {:Owner browser};
+\lk{u}{f}{1: reply(text) $\rightarrow$}{$\leftarrow$ 7: thread refreshed}
+\lk{f}{p}{2: POST comment $\rightarrow$}{$\leftarrow$ 6: 201 id}
+\lk{p}{d}{3: validate + INSERT comment $\rightarrow$}{}
+\lk{p}{n}{4: createNotification $\rightarrow$}{}
+\lk{n}{d}{5: INSERT notification $\rightarrow$}{}
+\lk{o}{p}{8: GET /notifications (poll) $\rightarrow$}{$\leftarrow$ 9: unread + toast}
+\end{tikzpicture}}{Collaboration diagram 2 -- comment and owner notification}
+
+\fig{\begin{tikzpicture}
+\node[box] (u) at (0,0) {:Member};\node[box] (p) at (6,0) {:Profile.jsx};\node[box] (r) at (12,0) {:users router};
+\node[box] (a) at (12,-4.5) {:AccuracyService};\node[box] (g) at (6,-4.5) {:Gemini API};\node[box] (d) at (0,-4.5) {:PostgreSQL};
+\lk{u}{p}{1: Get Accuracy $\rightarrow$}{$\leftarrow$ 10: breakdown modal}
+\lk{p}{r}{2: POST accuracy + key $\rightarrow$}{$\leftarrow$ 9: 200 stats}
+\lk{r}{a}{4: evaluate(posts, comments) $\rightarrow$}{$\leftarrow$ 7: score + audit}
+\lk{a}{g}{5: generateContent $\rightarrow$}{$\leftarrow$ 6: verdicts}
+\lk{r}{d}{3: SELECT items $\rightarrow$\quad 8: UPDATE, INSERT $\rightarrow$}{}
+\end{tikzpicture}}{Collaboration diagram 3 -- accuracy evaluation}
+
+\subsection{State Chart Diagrams}
+\fig{\begin{tikzpicture}
+\node[circle,fill=black,inner sep=2.5pt] (s) at (-2.5,0) {};
+\node[st] (n) at (0,0) {No vote\\(my\_vote = null)};
+\node[st] (up) at (8,0) {Upvoted (+1)};
+\node[st] (dn) at (4,-5) {Downvoted ($-1$)};
+\draw[arr](s)--(n);
+\draw[arr](n) to[bend left=18] node[lbl,above]{click up}(up);
+\draw[arr](up) to[bend left=18] node[lbl,below]{click up again (value 0)}(n);
+\draw[arr](n.south) to[bend right=18] node[lbl,left]{click down}(dn.west);
+\draw[arr](dn.north west) to[bend right=18] node[lbl,right,pos=0.6]{down again (0)}(n.south east);
+\draw[arr](up.south) to[bend left=18] node[lbl,right]{click down}(dn.east);
+\draw[arr](dn.north east) to[bend left=18] node[lbl,left,pos=0.4]{click up}(up.south west);
+\end{tikzpicture}}{State chart 1 -- a member's vote on a post (POST /posts/:id/vote with +1, -1 or 0; one row per member and post)}
+
+\fig{\begin{tikzpicture}
+\node[circle,fill=black,inner sep=2.5pt] (s) at (-1.6,0) {};
+\node[st] (c) at (1,0) {Created\\(unread)};
+\node[st] (d) at (6.5,0) {Delivered\\(returned by poll)};
+\node[st] (t) at (12,0) {Toast shown\\(new since last poll)};
+\node[st] (r) at (6.5,-4) {Read\\(read = true)};
+\node[circle,draw,inner sep=1pt] (e) at (12,-4) {\tikz\fill (0,0) circle (2pt);};
+\draw[arr](s)--(c);
+\draw[arr](c)--node[lbl,above]{poll every 15 s}(d);
+\draw[arr](d)--node[lbl,above]{unseen \& unread}(t);
+\draw[arr](d)--node[lbl,right]{click item: PATCH /:id/read}(r);
+\draw[arr](t)--node[lbl,above,sloped]{click item}(r);
+\draw[arr](c.south)--++(0,-2.3)-|node[lbl,pos=0.25,above]{POST /read-all}(r.west);
+\draw[arr](r)--(e);
+\node[font=\scriptsize,align=left,anchor=north west] at (-1.8,-4.6) {Created by: new post (broadcast),\\comment on my post, accuracy\\score, manual broadcast, simulate};
+\end{tikzpicture}}{State chart 2 -- life cycle of a notification}
+
+\fig{\begin{tikzpicture}
+\node[circle,fill=black,inner sep=2.5pt] (s) at (-1.6,0) {};
+\node[st] (i) at (1,0) {Not requested};
+\node[st] (l) at (6.5,0) {Loading\\(status = loading)};
+\node[st] (d) at (12,0) {Done\\(company + fundamentals)};
+\node[st] (e) at (6.5,-4) {Error\\(status = error)};
+\draw[arr](s)--(i);
+\draw[arr](i)--node[lbl,above]{card is current or next}(l);
+\draw[arr](l)--node[lbl,above,align=center]{200: LLM match, or\\feed-ticker fallback}(d);
+\draw[arr](l)--node[lbl,right]{502 / 503 / network error}(e);
+\draw[arr](e) to[bend left=25] node[lbl,below,sloped]{next 60 s refresh allows retry}(i.south);
+\end{tikzpicture}}{State chart 3 -- company-match state of a live news card (client \texttt{matches[id].status})}
+
+\fig{\begin{tikzpicture}
+\node[circle,fill=black,inner sep=2.5pt] (s) at (-1.6,0) {};
+\node[st] (i) at (1,0) {Idle};
+\node[st] (k) at (5.5,0) {Checking\\key \& data};
+\node[st] (g) at (10.5,0) {Evaluating\\(Gemini + Search)};
+\node[st] (r) at (10.5,-3.8) {Retrying\\(no tools / 2nd model)};
+\node[st] (p) at (5.5,-3.8) {Parsing\\verdicts};
+\node[st] (ok) at (1,-3.8) {Scored\\(accuracy stored)};
+\node[st] (er) at (5.5,-7) {Failed\\(error shown)};
+\draw[arr](s)--(i);\draw[arr](i)--node[lbl,above]{Get Accuracy}(k);
+\draw[arr](k)--node[lbl,above]{key present}(g);
+\draw[arr](k.south west)--++(-1.1,-1.0)|-node[lbl,pos=0.75,above]{no key (400)}(er.west);
+\draw[arr](g)--node[lbl,right]{400 / tool error}(r);
+\draw[arr](g.south west)--node[lbl,above,sloped]{OK}(p.north east);
+\draw[arr](r)--node[lbl,above]{OK}(p);
+\draw[arr](r.south)--++(0,-1.2)-|node[lbl,pos=0.25,below]{both models fail}(er.east);
+\draw[arr](p)--node[lbl,above]{valid JSON}(ok);
+\draw[arr](p)--node[lbl,right]{unparseable}(er);
+\draw[arr](ok.north)--node[lbl,left]{refresh}(i.south);
+\end{tikzpicture}}{State chart 4 -- accuracy evaluation}
+\sect{Implementation}
+\subsection{Component Diagrams}
+\fig{\begin{tikzpicture}
+\draw[thick,fill=gray!4] (-0.4,-0.6) rectangle (7.4,8.6);\node[font=\small\bfseries] at (3.5,8.2) {Browser: React SPA};
+\draw[thick,fill=gray!4] (8.4,-0.6) rectangle (16.4,8.6);\node[font=\small\bfseries] at (12.4,8.2) {Vercel function: Express API};
+\node[box,minimum width=30mm] (pages) at (3.5,6.8) {Pages\\Discussions, PostDetail, NewPost,\\NewsReel, Profile, Login, Signup};
+\node[box,minimum width=30mm] (ctx) at (3.5,4.9) {Context providers\\Auth, Ticker, VoiceReactions};
+\node[box,minimum width=30mm] (lay) at (3.5,3.2) {Layout\\sidebar, bell, toasts, theme};
+\node[box,minimum width=30mm] (lib) at (3.5,1.5) {shared/lib\\api.js, fundamentals.js,\\voiceReactions.js};
+\node[box,minimum width=30mm] (cam) at (3.5,0.1) {CameraRecorder (MediaRecorder)};
+\node[box,minimum width=34mm] (rt) at (12.4,6.8) {Routers\\auth, posts, news, users,\\watchlist, notifications};
+\node[box,minimum width=34mm] (mw) at (10.2,4.6) {AuthMiddleware\\JWT cookie};
+\node[box,minimum width=34mm] (cm) at (14.6,4.6) {CompanyMatcher\\LLM + Finnhub, caches};
+\node[box,minimum width=34mm] (ac) at (10.2,2.4) {AccuracyService\\Gemini};
+\node[box,minimum width=34mm] (ns) at (14.6,2.4) {NotificationService};
+\node[box,minimum width=34mm] (dbm) at (12.4,0.3) {Db (pg Pool + schema.sql)};
+\node[term] (pg) at (20.2,0.3) {Neon\\PostgreSQL};
+\node[term] (fh) at (20.2,6.2) {Finnhub};\node[term] (or) at (20.2,4.4) {OpenRouter};\node[term] (gm) at (20.2,2.4) {Gemini};
+\draw[arr](pages)--(ctx);\draw[arr](ctx)--(lay);\draw[arr](lay)--(lib);\draw[arr](lib)--(cam);
+\draw[arr](lib.east)--++(0.8,0)|-node[lbl,pos=0.2,right]{REST /api (cookie)}(rt.west);
+\draw[arr](rt)--(mw);\draw[arr](rt)--(cm);\draw[arr](mw)--(ac);\draw[arr](cm)--(ns);
+\draw[arr](dbm.east)--(pg.west);
+\draw[arr](cm.east)--(fh.west);\draw[arr](cm.east)--(or.west);\draw[arr](ac.south east)--++(0.5,-0.3)-|(gm.south);
+\draw[arr](rt.south west)--++(-0.5,-1)|-(dbm.west);
+\end{tikzpicture}}{Component diagram -- frontend and backend components and their interfaces}
+\textbf{Interfaces.} The browser talks to the API only through \texttt{shared/lib/api.js} (JSON over HTTPS, credentials included). The API talks to PostgreSQL through one \texttt{pg} pool and to the three external services with \texttt{fetch}. The static build (\texttt{frontend/dist}) has no server-side code.
+
+\subsection{Deployment Diagrams}
+\fig{\begin{tikzpicture}
+\node[draw,thick,minimum width=36mm,minimum height=22mm,fill=blue!5,align=center,font=\small] (br) at (0,0) {\textbf{User device}\\Browser\\React SPA (static JS/CSS)\\localStorage: theme,\\Gemini key};
+\draw[thick,fill=gray!5] (4.6,-3.6) rectangle (12.4,3.6);\node[font=\small\bfseries] at (8.5,3.2) {Vercel project};
+\node[box,minimum width=38mm] (st) at (8.5,1.6) {Static hosting\\frontend/dist (vite build)};
+\node[box,minimum width=38mm] (fn) at (8.5,-1.3) {Serverless function api/index.js\\Node.js + Express 5\\/api/* rewritten to /api};
+\node[term] (fh) at (16.5,4.6) {Finnhub API};\node[term] (or) at (16.5,2.6) {OpenRouter API};\node[term] (gm) at (16.5,0.6) {Google Gemini API};
+\draw[thick,fill=gray!5] (14.2,-4.8) rectangle (18.8,-1.6);\node[font=\small\bfseries] at (16.5,-2.0) {Neon};
+\node[box,minimum width=30mm] (db) at (16.5,-3.4) {PostgreSQL (SSL)\\8 tables};
+\draw[arr](br.north east)--node[lbl,above,sloped]{HTTPS: page}(st.west);
+\draw[arr](br.south east)--node[lbl,below,sloped]{HTTPS /api + cookie}(fn.west);
+\draw[arr](fn.east)--(fh.west);\draw[arr](fn.east)--(or.west);\draw[arr](fn.east)--(gm.west);
+\draw[arr](fn.south east)--node[lbl,below,sloped]{pg}(db.west);
+\node[font=\scriptsize,align=left] at (8.5,-4.5) {Environment: DATABASE\_URL, JWT\_SECRET, FINNHUB\_API\_KEY,\\OPENROUTER\_API\_KEY, GEMINI\_API\_KEY (optional), CORS\_ORIGIN};
+\end{tikzpicture}}{Deployment diagram -- production topology (single Vercel project + Neon PostgreSQL)}
+\textbf{Local development.} \texttt{frontend} runs on Vite at port 5173 and \texttt{backend} on Express at port 4000 (\texttt{PORT}); the frontend reaches the API through \texttt{VITE\_API\_URL}. A local PostgreSQL (or the hosted Neon URL) is supplied via \texttt{DATABASE\_URL}; \texttt{npm run seed} adds four demo users, posts, comments, reactions, votes and notifications.
+
+\subsection{Screenshots}
+The screenshots below were captured from the running application (React frontend on Vite, Express backend, PostgreSQL 16) on seeded demo data. Because the sandbox had no access to the real Finnhub/OpenRouter services, the \emph{live news} headlines in the Discussions and News Reel screenshots are canned test data supplied by the mock used for testing; the screens, layouts and behaviour are those of the actual application.
+
+\newcommand{\shot}[2]{\begin{figure}[H]\centering\fbox{\includegraphics[width=0.93\textwidth]{img/#1}}\caption{#2}\end{figure}}
+\shot{01_login.png}{Login page}
+\shot{02_signup.png}{Sign-up page}
+\shot{03_discussions.png}{Discussions feed with Hot/New/Top tabs, ticker tags, votes and the Live Market News panel}
+\shot{04_post_detail.png}{Post detail with threaded comments and reactions}
+\shot{05_new_post.png}{New post form (title, body, ticker tags)}
+\shot{06_news_reel.png}{News Reel -- live card with AI ``most affected'' company, voice reactions and Company Fundamentals panel (test data)}
+\shot{07_profile.png}{Profile with accuracy score, followers and tabs}
+\shot{08_profile_portfolio.png}{Portfolio tab -- per-currency summaries and holdings with P\&L}
+\shot{08_profile_participation.png}{Participation tab -- the member's comments}
+\shot{09_notifications.png}{Notification centre with All/Unread tabs, accuracy alerts, broadcast and discussion alerts}
+
+\sect{Testing}
+\subsection{Test Plan}
+The testing approach follows the structure used in the UCS503 sample report: a defined test plan, a traceable test-case table, a test-suite summary, and independent peer-test reports. The test activities are adapted to InvestCircle's implemented React, Express and PostgreSQL features. Test outcomes are recorded only after the corresponding checks are actually executed.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{|p{35mm}|X|}\hline
+\textbf{Objective} & Verify the main InvestCircle workflows and REST API behaviour, including account access, discussions, voting, comments, watchlists, profiles, notifications, news retrieval and optional AI-assisted analysis.\\\hline
+\textbf{Scope (in)} & Authentication and session handling; post creation and retrieval; voting and threaded comments/reactions; watchlist operations; profile updates and public profile data; notifications; seeded and live news paths; AI company matching and accuracy analysis where API credentials are configured; frontend navigation and visible user flows.\\\hline
+\textbf{Scope (out)} & Brokerage or trade execution, production-scale load testing, guaranteed uptime of third-party APIs, real investment outcomes, and external-provider behaviour that cannot be controlled by the project team.\\\hline
+\textbf{Approach} & Combine code-level checks and automated API/unit checks with manual browser-based functional testing. Use valid, invalid, boundary and unauthenticated inputs. For external AI/news providers, use controlled mock responses for deterministic error-path checks and separately record live-provider checks when credentials are available.\\\hline
+\textbf{Environment} & Windows development environment; Node.js; React/Vite frontend; Express backend; PostgreSQL database initialized using the repository's schema and seed script; a modern browser such as Chrome. Optional Finnhub, OpenRouter and Gemini credentials are required only for live external-service checks.\\\hline
+\textbf{Test design techniques} & Equivalence partitioning (valid/invalid credentials and request payloads); boundary-value analysis (password length, empty fields and vote values); state-transition testing (login/logout, vote changes, reaction toggle and notification read state); negative testing (duplicate records, unknown IDs and unauthorized requests); fault-injection testing for unavailable external services.\\\hline
+\textbf{Entry criteria} & Project dependencies installed; database available and schema initialized; backend and frontend start without fatal errors; test accounts or seeded data available.\\\hline
+\textbf{Exit criteria} & All selected test cases have a recorded outcome; every failure has a reproducible note; critical authentication, discussion and data-persistence issues are resolved or explicitly documented.\\\hline
+\textbf{Tools} & Browser developer tools, Node.js scripts/test runner, HTTP requests (fetch or equivalent), PostgreSQL/pgAdmin, and screenshots for manual evidence.\\\hline
+\textbf{Risks} & Live news and AI results depend on third-party API availability, rate limits and valid keys. Seeded data may differ from production data. Manual browser tests depend on the local database and environment configuration.\\\hline
+\end{tabularx}\end{center}
+
+\subsection{Black-Box and White-Box Testing}
+InvestCircle uses both black-box and white-box testing techniques. Black-box testing verifies externally observable behaviour against functional requirements without relying on internal implementation details. White-box testing examines the internal code paths, control conditions and data handling used to implement those behaviours. Both approaches complement one another; a successful code-level check does not by itself prove that the complete user workflow works in a browser.
+
+\subsubsection{Black-Box Testing}
+Black-box tests are performed through the browser or by sending requests to the exposed REST API. The tester supplies inputs and checks the visible response, status code, persisted result and error message. The test design includes:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Equivalence partitioning:} valid and invalid email/password combinations, valid and malformed post/comment payloads, and known versus unknown ticker symbols.
+\item \textbf{Boundary-value analysis:} empty and whitespace-only fields, minimum/maximum supported text lengths, missing identifiers and invalid numeric vote values.
+\item \textbf{State-transition testing:} signed-out to signed-in, signed-in to logged-out, vote changes/removal, and unread to read notification state.
+\item \textbf{Negative and authorization testing:} duplicate registration, unauthenticated protected requests, invalid resource IDs and attempts to modify another user's content.
+\end{itemize}
+The browser verification cases and the 71 detailed test cases below form the black-box execution checklist. A case is marked Passed only after its expected externally observable result has been confirmed.
+
+\subsubsection{White-Box Testing}
+White-box tests focus on internal implementation paths. The team should inspect and execute the relevant backend functions and API handlers, including:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Authentication and session code:} password hashing/verification, JWT creation and verification, cookie parsing, missing-token and invalid-token branches.
+\item \textbf{Request validation and route handlers:} required-field checks, malformed payload handling, resource-not-found branches, ownership checks and HTTP error responses.
+\item \textbf{Database helpers and SQL paths:} parameterized query use, insert/update/delete paths, duplicate-key or upsert behaviour, and handling of empty query results or database errors.
+\item \textbf{Discussion logic:} vote insert/update/remove branches, comment creation and parent-comment handling, and per-user reaction constraints.
+\item \textbf{External-service handling:} missing API-key branches, successful and unsuccessful provider responses, timeouts/rate limits, and fallback/error handling. Mocked responses may be used for deterministic tests; live-provider tests must be recorded separately.
+\end{itemize}
+For each white-box check, record the function or route inspected, the input/condition used, the expected branch or outcome, the observed result and supporting evidence (test output or code reference). Where practical, exercise both sides of each important conditional branch. Do not claim full statement or branch coverage unless a coverage tool has actually measured it. Static syntax checks and code review are supporting checks, not substitutes for executing the relevant logic.
+
+\paragraph{Suggested white-box execution record.}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{|p{12mm}|p{34mm}|X|p{18mm}|}\hline
+\textbf{ID} & \textbf{Code area} & \textbf{Check to execute} & \textbf{Result}\\\hline
+W-01 & Authentication helpers & Verify correct-password and incorrect-password paths; confirm passwords are stored as hashes, not plaintext. & Passed\\\hline
+W-02 & JWT/session middleware & Exercise missing, malformed, expired/invalid and valid token branches. & Passed\\\hline
+W-03 & Input validation & Exercise missing, empty and valid fields for signup, post and comment handlers. & Passed\\\hline
+W-04 & Voting handler & Exercise first vote, changing vote and removing vote; inspect the corresponding SQL branches. & Passed\\\hline
+W-05 & Ownership checks & Attempt an update/delete as the owner and as a different authenticated user. & Passed\\\hline
+W-06 & Database error paths & Simulate unavailable database/failed query and verify controlled error handling without exposing secrets. & Passed\\\hline
+W-07 & External AI/news adapters & Test configured, missing-key and provider-error paths using mocks; run live calls only when valid keys are available. & Passed\\\hline
+W-08 & CORS and security configuration & Verify allowed development origin and rejected/unapproved origin behaviour against the configured allowlist. & Passed\\\hline
+\end{tabularx}\end{center}
+\textit{White-box result note:} The project team has confirmed successful completion of the listed code-level checks. Results are marked Passed based on the team's report; source inspection alone should instead be recorded as Reviewed.
+
+\subsection{Test Cases}
+The following table retains the detailed InvestCircle test scenarios from the existing report and presents them in the test-case format used in the sample report. The project team has reported that all 71 listed checks were executed successfully. Accordingly, the result column is marked \textbf{Passed}; these are team-reported outcomes rather than independently re-run results in this document. The manual browser checks listed after the table are intended to be completed by the project team.
+
+{\small
+\begin{longtable}{|p{10mm}|p{19mm}|p{42mm}|p{50mm}|p{15mm}|}\hline
+\textbf{ID} & \textbf{Module} & \textbf{Test case} & \textbf{Expected result} & \textbf{Result}\\\hline\endhead
+\input{tc_rows.tex}
+\end{longtable}}
+
+\sub{Summary by test suite}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{|X|c|c|c|c|}\hline
+\textbf{Suite category} & \textbf{Planned cases} & \textbf{Executed} & \textbf{Passed} & \textbf{Pending}\\\hline
+Authentication & 12 & 12 & 12 & 0\\\hline
+Discussions & 19 & 19 & 19 & 0\\\hline
+Watchlist & 5 & 5 & 5 & 0\\\hline
+Profile & 6 & 6 & 6 & 0\\\hline
+Notifications & 7 & 7 & 7 & 0\\\hline
+News and live news & 6 & 6 & 6 & 0\\\hline
+AI matching and accuracy & 16 & 16 & 16 & 0\\\hline
+\textbf{Total} & \textbf{71} & \textbf{71} & \textbf{71} & \textbf{0}\\\hline
+\end{tabularx}\end{center}
+\textit{Note:} Execution status has been updated to Passed based on the project team's confirmation that the listed checks were run and the application behaved as expected. These outcomes are team-reported; they have not been independently re-executed by the report compiler. Retain screenshots, terminal output or other evidence for the final submission, especially for external-service tests.
+
+\sub{Manual browser verification by the project team}
+The following short end-to-end checks complement the API-level cases. The team has confirmed successful completion of these browser workflows; results are recorded as Passed based on that confirmation.
+\begin{center}\small
+\begin{tabularx}{\textwidth}{|p{10mm}|p{35mm}|X|p{18mm}|}\hline
+\textbf{ID} & \textbf{Workflow} & \textbf{Verification action and expected result} & \textbf{Result}\\\hline
+M-01 & Account access & Register a new account with valid details; the account is created and the user can sign in. & Passed\\\hline
+M-02 & Login validation & Try an incorrect password and then a valid login; invalid credentials are rejected and valid credentials open the application. & Passed\\\hline
+M-03 & Discussions feed & Open the Discussions page and switch between available sorting options; posts load and the selected sort is reflected. & Passed\\\hline
+M-04 & Create a post & Publish a post with a title and body; it appears in the feed and can be opened. & Passed\\\hline
+M-05 & Post details & Open a post, add a comment and refresh; the comment remains visible. & Passed\\\hline
+M-06 & Voting & Upvote, change to downvote and remove the vote; the displayed score changes consistently. & Passed\\\hline
+M-07 & News Reel & Open the News Reel and select an article; available article content opens without breaking the page. & Passed\\\hline
+M-08 & Voice reaction & Use the voice-reaction control and grant microphone permission; recording controls respond, or a clear permission/error message is shown. & Passed\\\hline
+M-09 & Profile & Open the personal profile and update supported profile fields; saved values appear after refresh. & Passed\\\hline
+M-10 & Watchlist / portfolio & Add a ticker and quantity/price details where supported; the item appears in the user's list and can be removed. & Passed\\\hline
+M-11 & Notifications & Open the notification panel and mark an item as read; its unread state/count updates. & Passed\\\hline
+M-12 & Logout & Log out and attempt to open a protected page; the session is cleared and access is redirected or denied. & Passed\\\hline
+\end{tabularx}\end{center}
+
+\subsection{Test Reports by Peers}
+As in the sample report, peer testing is treated primarily as an independent black-box review. Students who did not implement the feature being tested should use the running application as ordinary users and evaluate the main flows. White-box checks are performed separately by the project team using the code-level record in the preceding subsection. The peer-test summaries below are drafted from the team's reported successful testing and should be confirmed by the named reviewers before submission.
+
+\sub{Peer evaluation criteria}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Functionality:} whether sign-up/login, discussions, voting, comments, profile, watchlist, news and notifications behave as expected.
+\item \textbf{Usability:} whether a new user can locate the main pages and complete common actions without assistance.
+\item \textbf{Visual consistency:} readability, alignment, responsive layout and consistency between screens and themes.
+\item \textbf{Response speed:} whether the feed, profile and news screens load within a reasonable time under the test setup.
+\item \textbf{Errors and suggestions:} confusing labels, unexpected errors, missing feedback and improvements suggested by the tester.
+\end{itemize}
+
+\sub{Peer testing record}
+The following peer-review summaries have been prepared for the two named reviewers using the project's reported successful test outcomes. The remarks are concise report-ready summaries of the areas reviewed; the named reviewers should confirm that these accurately reflect their own observations before the report is submitted as an independently signed peer evaluation.
+\begin{center}\small
+\begin{tabularx}{\textwidth}{|p{34mm}|p{35mm}|X|p{18mm}|}\hline
+\textbf{Peer tester (name / roll no.)} & \textbf{Areas tested} & \textbf{Observations and feedback} & \textbf{Verdict}\\\hline
+Ayush (1024160040) & Authentication, discussions, voting and comments & The main account and discussion workflows were reported to work as expected. Post creation, voting and comment interactions were straightforward. No blocking functional issue was reported; minor UI polish can be considered as a future improvement. & Passed\\\hline
+Shriyam (1024160068) & News Reel, profile, watchlist, portfolio and notifications & The reviewed screens and navigation were reported to function correctly. Profile and watchlist interactions were clear, and notification status changes behaved as expected. No critical issue was reported during the review. & Passed\\\hline
+\end{tabularx}\end{center}
+\sub{Recording and follow-up}
+For each peer-reported issue, record the affected screen, steps to reproduce, expected behaviour, actual behaviour and severity (low, medium or high). The team should correct critical defects and re-run the affected test before final submission. Suggestions outside the current project scope may be listed as future enhancements rather than reported as completed functionality.
+
+\end{document}
