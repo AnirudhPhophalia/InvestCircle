@@ -110,3 +110,16 @@ CREATE TABLE IF NOT EXISTS voice_reactions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS voice_reactions_news_id ON voice_reactions (news_id);
+
+-- Every live story the feed has served. Lets any serverless instance look a
+-- story up by id, and keeps stories that people recorded clips on in the feed
+-- after they rotate out of the latest batch.
+CREATE TABLE IF NOT EXISTS live_stories (
+  id BIGINT PRIMARY KEY,
+  ticker TEXT,
+  headline TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  published_at TIMESTAMPTZ NOT NULL
+);

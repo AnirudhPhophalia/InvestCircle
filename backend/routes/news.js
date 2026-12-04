@@ -51,6 +51,47 @@ async function companyNews(ticker) {
     .map((a) => ({ ...a, ticker }))
 }
 
+const toStory = (r) => ({
+  id: Number(r.id),
+  ticker: r.ticker,
+  headline: r.headline,
+  summary: r.summary,
+  source: r.source,
+  url: r.url,
+  publishedAt: new Date(r.published_at).toISOString(),
+})
+
+async function saveStories(items) {
+  await db.query(
+    `INSERT INTO live_stories (id, ticker, headline, summary, source, url, published_at)
+     SELECT * FROM jsonb_to_recordset($1::jsonb)
+       AS s(id BIGINT, ticker TEXT, headline TEXT, summary TEXT, source TEXT, url TEXT, "publishedAt" TIMESTAMPTZ)
+     ON CONFLICT (id) DO NOTHING`,
+    [JSON.stringify(items)]
+  )
+}
+
+async function storiesWithRecentClips() {
+  const { rows } = await db.query(
+    `SELECT s.* FROM live_stories s
+      WHERE 'live-' || s.id IN (SELECT news_id FROM voice_reactions WHERE created_at > NOW() - INTERVAL '7 days')
+      ORDER BY s.published_at DESC`
+  )
+  return rows.map(toStory)
+}
+
+// Each serverless instance only remembers the stories it served itself, so
+// fall back to the database for one another instance served.
+async function findLiveArticle(id) {
+  if (liveArticlesById.has(id)) return liveArticlesById.get(id)
+  if (!/^\d+$/.test(id)) return null
+  const { rows } = await db.query('SELECT * FROM live_stories WHERE id = $1', [id])
+  if (!rows[0]) return null
+  const story = toStory(rows[0])
+  liveArticlesById.set(id, story)
+  return story
+}
+
 router.get('/live', async (req, res) => {
   if (!process.env.FINNHUB_API_KEY) return res.json([])
 
@@ -77,9 +118,13 @@ router.get('/live', async (req, res) => {
       }))
     if (items.length === 0) throw new Error('No company news returned')
 
-    liveNewsCache = { at: Date.now(), items }
     items.forEach((item) => liveArticlesById.set(String(item.id), item))
-    res.json(items)
+    await saveStories(items)
+    // Keep stories people recorded clips on in everyone's feed, even after
+    // they rotate out of the latest batch.
+    const withClips = (await storiesWithRecentClips()).filter((s) => !items.some((i) => i.id === s.id))
+    liveNewsCache = { at: Date.now(), items: [...items, ...withClips] }
+    res.json(liveNewsCache.items)
   } catch (err) {
     console.error('Finnhub fetch failed:', err.message)
     res.json(liveNewsCache.items) // serve stale cache (possibly empty) rather than fail the page
@@ -88,7 +133,7 @@ router.get('/live', async (req, res) => {
 
 router.get('/live/:id/company', async (req, res) => {
   if (!process.env.FINNHUB_API_KEY) return res.status(503).json({ error: 'Live market data is not configured' })
-  const article = liveArticlesById.get(req.params.id)
+  const article = await findLiveArticle(req.params.id)
   if (!article) return res.status(404).json({ error: 'Unknown live article' })
   try {
     res.json(await matchCompany(article))
@@ -100,7 +145,7 @@ router.get('/live/:id/company', async (req, res) => {
 
 router.get('/live/:id/company/:ticker', async (req, res) => {
   if (!isCompanyMatchConfigured()) return res.status(503).json({ error: 'Company matching is not configured' })
-  const article = liveArticlesById.get(req.params.id)
+  const article = await findLiveArticle(req.params.id)
   if (!article) return res.status(404).json({ error: 'Unknown live article' })
   try {
     const company = await fetchSecondaryCompany(article, req.params.ticker.toUpperCase())
