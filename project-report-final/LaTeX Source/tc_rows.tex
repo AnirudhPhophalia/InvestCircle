@@ -1,0 +1,71 @@
+TC01 & Auth & Signup with valid data & 201 + session cookie + public user without hash & \textbf{Passed} \\\hline
+TC02 & Auth & Signup cookie flags & HttpOnly + SameSite=Lax + 7-day Max-Age & \textbf{Passed} \\\hline
+TC03 & Auth & Signup duplicate email & 409 & \textbf{Passed} \\\hline
+TC04 & Auth & Signup missing field & 400 & \textbf{Passed} \\\hline
+TC05 & Auth & Signup password $<$ 6 chars & 400 & \textbf{Passed} \\\hline
+TC06 & Auth & Login valid (seeded user) & 200 + cookie & \textbf{Passed} \\\hline
+TC07 & Auth & Login wrong password & 401 & \textbf{Passed} \\\hline
+TC08 & Auth & Login unknown email & 401 & \textbf{Passed} \\\hline
+TC09 & Auth & GET /me without session & 401 & \textbf{Passed} \\\hline
+TC10 & Auth & GET /me with session & 200 + user & \textbf{Passed} \\\hline
+TC11 & Auth & Tampered JWT rejected & 401 & \textbf{Passed} \\\hline
+TC12 & Auth & Logout clears cookie & cookie cleared, /me then 401 & \textbf{Passed} \\\hline
+TC13 & Discussions & List posts (public) & 200 array with score \& comment\_count & \textbf{Passed} \\\hline
+TC14 & Discussions & Sort new / top / hot & all return 200 & \textbf{Passed} \\\hline
+TC15 & Discussions & Search q=NVDA & only matching posts & \textbf{Passed} \\\hline
+TC16 & Discussions & Create post without login & 401 & \textbf{Passed} \\\hline
+TC17 & Discussions & Create post missing body & 400 & \textbf{Passed} \\\hline
+TC18 & Discussions & Create post valid & 201 + id & \textbf{Passed} \\\hline
+TC19 & Discussions & Post creation broadcasts notification & global notification exists & \textbf{Passed} \\\hline
+TC20 & Discussions & Get single post with comments & 200 & \textbf{Passed} \\\hline
+TC21 & Discussions & Vote +1 then -1 then 0 & score 1, -1, 0 (one vote per user) & \textbf{Passed} \\\hline
+TC22 & Discussions & Vote invalid value 5 & 400 & \textbf{Passed} \\\hline
+TC23 & Discussions & Vote without login & 401 & \textbf{Passed} \\\hline
+TC24 & Discussions & Add comment (by another user) & 201 + id & \textbf{Passed} \\\hline
+TC25 & Discussions & Comment notifies post owner & owner notification type comment/reply & \textbf{Passed} \\\hline
+TC26 & Discussions & Comment empty body & 400 & \textbf{Passed} \\\hline
+TC27 & Discussions & Comment on unknown post & 404 & \textbf{Passed} \\\hline
+TC28 & Discussions & Threaded reply to parent comment & 201 & \textbf{Passed} \\\hline
+TC29 & Discussions & Reply with parent from other post & 400 & \textbf{Passed} \\\hline
+TC30 & Discussions & Comment reaction toggle (insightful) & set $\rightarrow$ counts 1; again $\rightarrow$ removed & \textbf{Passed} \\\hline
+TC31 & Discussions & Comment reaction invalid kind & 400 & \textbf{Passed} \\\hline
+TC32 & Watchlist & List without login & 401 & \textbf{Passed} \\\hline
+TC33 & Watchlist & Add ticker (lower-case $\rightarrow$ upper-case) & 201 ticker=AAPL & \textbf{Passed} \\\hline
+TC34 & Watchlist & Add duplicate ticker updates row & still 1 row, new qty & \textbf{Passed} \\\hline
+TC35 & Watchlist & Add empty ticker & 400 & \textbf{Passed} \\\hline
+TC36 & Watchlist & Delete ticker & row removed & \textbf{Passed} \\\hline
+TC37 & Profile & Update display name \& bio & 200 reflected & \textbf{Passed} \\\hline
+TC38 & Profile & Reject non-image avatar & 400 & \textbf{Passed} \\\hline
+TC39 & Profile & Accept small PNG data-URL avatar & 200 & \textbf{Passed} \\\hline
+TC40 & Profile & Public profile of seeded user & 200 + stats & \textbf{Passed} \\\hline
+TC41 & Profile & Unknown user & 404 & \textbf{Passed} \\\hline
+TC42 & Profile & User posts \& comments lists & 200 arrays & \textbf{Passed} \\\hline
+TC43 & Notifications & Anonymous sees only broadcasts & all user\_id null & \textbf{Passed} \\\hline
+TC44 & Notifications & Create requires login & 401 & \textbf{Passed} \\\hline
+TC45 & Notifications & Create requires title+message & 400 & \textbf{Passed} \\\hline
+TC46 & Notifications & Create broadcast & 201 and unreadCount increases & \textbf{Passed} \\\hline
+TC47 & Notifications & Mark one read & unreadCount decreases by 1 & \textbf{Passed} \\\hline
+TC48 & Notifications & Mark all read & unreadCount = 0 & \textbf{Passed} \\\hline
+TC49 & Notifications & Simulate market alert & 200/201 and new row appears & \textbf{Passed} \\\hline
+TC50 & News & Seeded news list & 200 array & \textbf{Passed} \\\hline
+TC51 & News & Seeded news item 404 & 404 & \textbf{Passed} \\\hline
+TC52 & Live News & Feed without FINNHUB key & 200 [] & \textbf{Passed} \\\hline
+TC53 & Live News & Feed with key: aggregated \& filtered & dedupe, only company-named headlines, newest first & \textbf{Passed} \\\hline
+TC54 & Live News & At most 2 articles per ticker & $\leq$2 & \textbf{Passed} \\\hline
+TC55 & Live News & 5-minute cache (second call = no new Finnhub hits) & no new finnhub\_news calls & \textbf{Passed} \\\hline
+TC56 & AI Matching & Match unknown article id & 404 & \textbf{Passed} \\\hline
+TC57 & AI Matching & Match without keys (instance B) & 503 & \textbf{Passed} \\\hline
+TC58 & AI Matching & LLM matches company, Finnhub supplies numbers & company, quote price, 52w range from Finnhub & \textbf{Passed} \\\hline
+TC59 & AI Matching & Result cached (2nd call no new LLM call) & 0 openrouter calls & \textbf{Passed} \\\hline
+TC60 & AI Matching & LLM down $\rightarrow$ fallback to feed ticker & 200 with feed ticker, no crash & \textbf{Passed} \\\hline
+TC61 & AI Matching & Secondary company: unlisted ticker & 404 & \textbf{Passed} \\\hline
+TC62 & AI Matching & Secondary company: valid (INTC) & 200 with Finnhub-verified data & \textbf{Passed} \\\hline
+TC63 & AI Matching & Secondary list returned unverified, verified lazily on click & ZZZZ listed; lookup returns 200 with data=null (no fabricated numbers) & \textbf{Passed} \\\hline
+TC64 & Accuracy & No API key supplied & 400 apiKeyRequired & \textbf{Passed} \\\hline
+TC65 & Accuracy & Unknown user & 404 & \textbf{Passed} \\\hline
+TC66 & Accuracy & Gemini verdicts $\rightarrow$ score = hits/(hits+misses) & accuracy computed, neutral excluded, stored & \textbf{Passed} \\\hline
+TC67 & Accuracy & Score persisted to profile & GET /users/1 shows accuracy & \textbf{Passed} \\\hline
+TC68 & Accuracy & Notification created after scoring & accuracy\_call notification for user & \textbf{Passed} \\\hline
+TC69 & Accuracy & Search tool rejected $\rightarrow$ retry without grounding & 200; calls: search then nosearch & \textbf{Passed} \\\hline
+TC70 & Accuracy & Invalid Gemini key & error status propagated (not 200) & \textbf{Passed} \\\hline
+TC71 & Accuracy & Unparseable model output & error (not crash) & \textbf{Passed} \\\hline
