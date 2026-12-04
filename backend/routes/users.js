@@ -13,6 +13,15 @@ const router = Router()
 const AVATAR_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/
 const MAX_AVATAR_LENGTH = 95_000 // stays under express.json()'s default 100 KB body limit
 
+async function followCounts(userId) {
+  const { rows } = await db.query(
+    `SELECT (SELECT COUNT(*) FROM follows WHERE followee_id = $1) AS followers,
+            (SELECT COUNT(*) FROM follows WHERE follower_id = $1) AS following`,
+    [userId]
+  )
+  return { followers: Number(rows[0].followers), following: Number(rows[0].following) }
+}
+
 router.patch('/me', requireAuth, async (req, res) => {
   const { rows } = await db.query('SELECT * FROM users WHERE id = $1', [req.userId])
   const user = rows[0]
@@ -54,8 +63,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
     ...(req.userId === user.id ? { email } : {}),
     stats: {
       posts: Number(countRows[0].n),
-      followers: user.follower_count,
-      following: user.following_count,
+      ...(await followCounts(user.id)),
       accuracy: user.accuracy != null ? `${user.accuracy}%` : null,
       accuracy_details: accuracyDetails,
     },
@@ -116,8 +124,7 @@ router.post('/:id/accuracy', optionalAuth, async (req, res) => {
       accuracy: result.accuracy != null ? `${result.accuracy}%` : null,
       stats: {
         posts: Number(countRows[0].n),
-        followers: user.follower_count,
-        following: user.following_count,
+        ...(await followCounts(user.id)),
         accuracy: result.accuracy != null ? `${result.accuracy}%` : null,
         accuracy_details: result,
       },

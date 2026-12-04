@@ -10,8 +10,6 @@ CREATE TABLE IF NOT EXISTS users (
   bio TEXT NOT NULL DEFAULT '',
   avatar TEXT,
   badge TEXT NOT NULL DEFAULT '',
-  follower_count INTEGER NOT NULL DEFAULT 0,
-  following_count INTEGER NOT NULL DEFAULT 0,
   accuracy INTEGER,
   accuracy_details JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -19,6 +17,17 @@ CREATE TABLE IF NOT EXISTS users (
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS accuracy INTEGER;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS accuracy_details JSONB;
+-- Follower counts used to be typed-in numbers; they now come from `follows`.
+ALTER TABLE users DROP COLUMN IF EXISTS follower_count;
+ALTER TABLE users DROP COLUMN IF EXISTS following_count;
+
+-- Who follows whom; profile follower/following counts are counted from here.
+CREATE TABLE IF NOT EXISTS follows (
+  follower_id INTEGER NOT NULL REFERENCES users(id),
+  followee_id INTEGER NOT NULL REFERENCES users(id),
+  PRIMARY KEY (follower_id, followee_id),
+  CHECK (follower_id <> followee_id)
+);
 
 CREATE TABLE IF NOT EXISTS posts (
   id SERIAL PRIMARY KEY,
@@ -87,3 +96,17 @@ CREATE TABLE IF NOT EXISTS notifications (
   read BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Recorded "give your voice" clips, shared with everyone viewing that story.
+-- news_id is the story's id as the frontend knows it ("live-<finnhub id>" or a seeded news_items id).
+CREATE TABLE IF NOT EXISTS voice_reactions (
+  id SERIAL PRIMARY KEY,
+  news_id TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  stance TEXT CHECK (stance IN ('bullish', 'bearish')),
+  comment TEXT NOT NULL DEFAULT '',
+  mime TEXT NOT NULL,
+  video BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS voice_reactions_news_id ON voice_reactions (news_id);

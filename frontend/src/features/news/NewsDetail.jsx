@@ -13,7 +13,7 @@ import VoiceReactorList from './VoiceReactorList.jsx'
 export default function NewsDetail() {
   const { id } = useParams()
   const { setActiveTicker } = useActiveTicker()
-  const { byNewsId, seedIfNeeded, addReaction } = useVoiceReactions()
+  const { byNewsId, seedIfNeeded, syncReactions, addReaction } = useVoiceReactions()
   const [item, setItem] = useState(null)
   const [error, setError] = useState('')
   const [recording, setRecording] = useState(false)
@@ -25,9 +25,10 @@ export default function NewsDetail() {
       .then((data) => {
         setItem(data)
         seedIfNeeded(data.id, data.id)
+        syncReactions([String(data.id)])
       })
       .catch((e) => setError(e.message))
-  }, [id, seedIfNeeded])
+  }, [id, seedIfNeeded, syncReactions])
 
   useEffect(() => {
     if (item) setActiveTicker(findKnownTicker(item.tags))
@@ -35,8 +36,8 @@ export default function NewsDetail() {
 
   const reactions = item ? byNewsId[item.id] || [] : []
 
-  function handleRecordedClip(url, { stance, comment } = {}) {
-    addReaction(item.id, { id: Date.now(), url, initials: 'YOU', name: 'You', stance: stance || null, comment: comment || '' })
+  async function handleRecordedClip(clip, meta) {
+    await addReaction(item.id, clip, meta)
     setRecording(false)
   }
 

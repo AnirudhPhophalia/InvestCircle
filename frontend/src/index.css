@@ -84,4 +84,11 @@ body {
 
 .material-symbols-outlined {
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  /* Until the icon font arrives (slow or blocked network) the browser has only
+     the ligature name ("arrow_upward"); keep each icon a fixed 1em square so
+     that text can't spill out and break the layout. */
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
 }

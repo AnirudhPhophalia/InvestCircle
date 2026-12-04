@@ -1,6 +1,6 @@
-import { Router } from 'express'
+import express, { Router } from 'express'
 import db from '../db.js'
-import { optionalAuth } from '../auth.js'
+import { optionalAuth, requireAuth } from '../auth.js'
 import { fetchSecondaryCompany, isCompanyMatchConfigured, matchCompany } from '../companyMatch.js'
 
 const router = Router()
@@ -111,6 +111,77 @@ router.get('/live/:id/company/:ticker', async (req, res) => {
     res.status(502).json({ error: 'Could not load that company' })
   }
 })
+
+// --- Voice reactions: recorded clips stored in Postgres, visible to everyone ---
+
+// Vercel rejects request bodies over ~4.5 MB; the recorder targets ~2-3 MB.
+const MAX_VIDEO_BYTES = 4 * 1024 * 1024
+const NEWS_ID = /^[\w-]{1,64}$/
+const reactionColumns = `r.id, r.news_id, r.stance, r.comment, r.created_at, u.display_name, u.handle`
+const toReaction = (r) => ({
+  id: r.id,
+  newsId: r.news_id,
+  stance: r.stance,
+  comment: r.comment,
+  name: r.display_name,
+  handle: r.handle,
+  createdAt: r.created_at,
+  videoPath: `/news/reactions/${r.id}/video`,
+})
+
+// Saved reactions for several stories at once: ?ids=live-1,live-2 -> { "live-1": [...] }
+router.get('/reactions', requireAuth, async (req, res) => {
+  const ids = String(req.query.ids || '').split(',').filter((id) => NEWS_ID.test(id)).slice(0, 50)
+  if (ids.length === 0) return res.json({})
+  const { rows } = await db.query(
+    `SELECT ${reactionColumns} FROM voice_reactions r JOIN users u ON u.id = r.user_id
+      WHERE r.news_id = ANY($1) ORDER BY r.created_at DESC`,
+    [ids]
+  )
+  const byNewsId = {}
+  for (const r of rows) (byNewsId[r.news_id] ||= []).push(toReaction(r))
+  res.json(byNewsId)
+})
+
+// Supports Range requests: Safari won't play a <video> without them.
+router.get('/reactions/:reactionId/video', requireAuth, async (req, res) => {
+  const { rows } = await db.query('SELECT mime, video FROM voice_reactions WHERE id = $1', [req.params.reactionId])
+  if (!rows[0]) return res.status(404).json({ error: 'Reaction not found' })
+  const { mime, video } = rows[0]
+  res.set({ 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=86400' })
+  const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '')
+  if (!range) return res.send(video)
+  const start = range[1] ? Number(range[1]) : 0
+  const end = Math.min(range[2] ? Number(range[2]) : video.length - 1, video.length - 1)
+  if (start > end) return res.status(416).set('Content-Range', `bytes */${video.length}`).end()
+  res.status(206).set('Content-Range', `bytes ${start}-${end}/${video.length}`).send(video.subarray(start, end + 1))
+})
+
+// Body is the raw clip (Content-Type video/webm or video/mp4); stance and
+// comment come in the query string so no multipart parsing is needed.
+router.post(
+  '/:newsId/reactions',
+  requireAuth,
+  express.raw({ type: ['video/webm', 'video/mp4'], limit: MAX_VIDEO_BYTES }),
+  async (req, res) => {
+    const { newsId } = req.params
+    const mime = (req.headers['content-type'] || '').split(';')[0]
+    const stance = ['bullish', 'bearish'].includes(req.query.stance) ? req.query.stance : null
+    const comment = String(req.query.comment || '').trim().slice(0, 280)
+    if (!NEWS_ID.test(newsId)) return res.status(400).json({ error: 'Invalid story id' })
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Send the clip as video/webm or video/mp4' })
+
+    const { rows } = await db.query(
+      `WITH r AS (
+         INSERT INTO voice_reactions (news_id, user_id, stance, comment, mime, video)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *
+       )
+       SELECT ${reactionColumns} FROM r JOIN users u ON u.id = r.user_id`,
+      [newsId, req.userId, stance, comment, mime, req.body]
+    )
+    res.status(201).json(toReaction(rows[0]))
+  }
+)
 
 router.get('/', optionalAuth, async (req, res) => {
   const q = req.query.q ? `%${req.query.q}%` : null

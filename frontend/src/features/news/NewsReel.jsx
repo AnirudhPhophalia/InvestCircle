@@ -13,7 +13,7 @@ import VoiceReactorList from './VoiceReactorList.jsx'
 export default function NewsReel() {
   const navigate = useNavigate()
   const { setActiveTicker, addAiCompany } = useActiveTicker()
-  const { byNewsId: reactions, seedIfNeeded, addReaction } = useVoiceReactions()
+  const { byNewsId: reactions, seedIfNeeded, syncReactions, addReaction } = useVoiceReactions()
   const [params] = useSearchParams()
   const q = params.get('q') || ''
   const [liveItems, setLiveItems] = useState([])
@@ -81,6 +81,7 @@ export default function NewsReel() {
             externalUrl: a.url,
           }))
           mapped.forEach((item, i) => seedIfNeeded(item.id, i))
+          syncReactions(mapped.map((item) => item.id)) // everyone's clips, refreshed with the feed
           setLiveItems(mapped)
         })
         .catch(() => {}) // live news is a bonus, not critical — fail silently
@@ -92,7 +93,7 @@ export default function NewsReel() {
       cancelled = true
       clearInterval(interval)
     }
-  }, [seedIfNeeded])
+  }, [seedIfNeeded, syncReactions])
 
   const needle = q.toLowerCase()
   const combinedNews = !liveLoaded
@@ -179,8 +180,8 @@ export default function NewsReel() {
     setDragX(0)
   }
 
-  function handleRecordedClip(url, { stance, comment } = {}) {
-    addReaction(item.id, { id: Date.now(), url, initials: 'YOU', name: 'You', stance: stance || null, comment: comment || '' })
+  async function handleRecordedClip(clip, meta) {
+    await addReaction(item.id, clip, meta)
     setRecording(false)
     commitSwipe('like')
   }

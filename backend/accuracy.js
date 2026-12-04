@@ -13,6 +13,39 @@ function extractJson(rawText) {
   return JSON.parse(cleaned)
 }
 
+// Yahoo symbols for the Indian demo tickers; US tickers are used as-is.
+const YAHOO_SYMBOL = { TCS: 'TCS.NS', RELIANCE: 'RELIANCE.NS', HDFCBANK: 'HDFCBANK.NS' }
+
+// Real closing prices from the day of the call to today, so the verdict rests on
+// what the stock actually did — not on the model's memory (or a search quota).
+async function priceMove(ticker, since) {
+  const symbol = YAHOO_SYMBOL[ticker] || ticker
+  const from = Math.floor(new Date(since).getTime() / 1000) - 86400
+  try {
+    const res = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?period1=${from}&period2=${Math.floor(Date.now() / 1000)}&interval=1d`,
+      { headers: { 'User-Agent': 'Mozilla/5.0' } }
+    )
+    const result = (await res.json()).chart?.result?.[0]
+    const closes = (result?.indicators?.quote?.[0]?.close || [])
+      .map((close, i) => ({ close, day: new Date(result.timestamp[i] * 1000).toISOString().slice(0, 10) }))
+      .filter((c) => c.close != null)
+    if (closes.length < 2) return null
+    const first = closes[0]
+    const last = closes[closes.length - 1]
+    const pct = ((last.close - first.close) / first.close) * 100
+    return `${ticker}: ${first.close.toFixed(2)} on ${first.day} -> ${last.close.toFixed(2)} on ${last.day} (${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%)`
+  } catch {
+    return null
+  }
+}
+
+async function priceLines(tickers, since) {
+  const list = String(tickers || '').split(',').map((t) => t.trim().toUpperCase()).filter(Boolean)
+  const lines = (await Promise.all(list.map((t) => priceMove(t, since)))).filter(Boolean)
+  return lines.length ? `\nActual price move since this was written: ${lines.join('; ')}` : ''
+}
+
 async function callGeminiApi({ apiKey, prompt, model, useSearch }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`
   const body = {
@@ -64,16 +97,18 @@ export async function evaluateAccuracyWithGemini({ posts = [], comments = [], ap
     }
   }
 
-  const contentItems = [
-    ...posts.map(
-      (p, i) =>
-        `[Post #${i + 1}] ID: post_${p.id}\nTitle: ${p.title}\nTickers: ${p.tickers || 'N/A'}\nCreated At: ${p.created_at || 'Recent'}\nPost Body: ${p.body}`
-    ),
-    ...comments.map(
-      (c, i) =>
-        `[Comment #${i + 1}] ID: comment_${c.id}\nUnder Discussion: "${c.post_title || 'Market Discussion'}" (Tickers: ${c.tickers || 'N/A'})\nCreated At: ${c.created_at || 'Recent'}\nComment Body: ${c.body}`
-    ),
-  ].join('\n\n---\n\n')
+  const contentItems = (
+    await Promise.all([
+      ...posts.map(
+        async (p, i) =>
+          `[Post #${i + 1}] ID: post_${p.id}\nTitle: ${p.title}\nTickers: ${p.tickers || 'N/A'}\nCreated At: ${p.created_at || 'Recent'}\nPost Body: ${p.body}${await priceLines(p.tickers, p.created_at)}`
+      ),
+      ...comments.map(
+        async (c, i) =>
+          `[Comment #${i + 1}] ID: comment_${c.id}\nUnder Discussion: "${c.post_title || 'Market Discussion'}" (Tickers: ${c.tickers || 'N/A'})\nCreated At: ${c.created_at || 'Recent'}\nComment Body: ${c.body}${await priceLines(c.tickers, c.created_at)}`
+      ),
+    ])
+  ).join('\n\n---\n\n')
 
   const prompt = `You are a professional financial research accuracy evaluator for InvestCircle.
 Your task is to analyze user posts and comments in stock discussions and evaluate their historical ACCURACY based on their sentiment, directional thesis, or factual claims verified against real-world online market data, stock performance, and financial reports.
@@ -93,6 +128,8 @@ Rules for evaluation:
    - A factual financial claim that is verifiably wrong or contradicted by market facts.
 3. "NEUTRAL":
    - Pure questions (e.g., "What is your target?"), general chatting, or discussions with no verifiable stance or financial claim.
+
+Where an item lists "Actual price move since this was written", that is real closing-price data: treat it as the ground truth for any directional call (it overrides anything you remember or find).
 
 User's Discussion Content:
 ${contentItems}
@@ -116,7 +153,8 @@ Respond ONLY with a valid JSON object matching this schema exactly (no markdown 
 }`
 
   let data = null
-  const models = ['gemini-2.5-flash', 'gemini-1.5-flash']
+  // gemini-1.5-flash has been retired by Google; 3.5-flash-lite is the fallback.
+  const models = ['gemini-2.5-flash', 'gemini-3.5-flash-lite']
 
   let lastError = null
   for (const model of models) {
@@ -126,8 +164,9 @@ Respond ONLY with a valid JSON object matching this schema exactly (no markdown 
       if (data) break
     } catch (err) {
       lastError = err
-      // If error might be tool-related (400 or tools unsupported), try without search
-      if (err.status === 400 || (err.message && err.message.toLowerCase().includes('tool'))) {
+      // Search unsupported (400) or its separate free-tier quota used up (429):
+      // retry without it — the prompt already carries real price data.
+      if (err.status === 400 || err.status === 429 || (err.message && err.message.toLowerCase().includes('tool'))) {
         try {
           data = await callGeminiApi({ apiKey, prompt, model, useSearch: false })
           if (data) break
@@ -142,7 +181,8 @@ Respond ONLY with a valid JSON object matching this schema exactly (no markdown 
     throw new Error(lastError?.message || 'Failed to communicate with Gemini API')
   }
 
-  const rawCandidateText = data.candidates?.[0]?.content?.parts?.[0]?.text
+  // The reply can arrive split across several parts (e.g. with search grounding).
+  const rawCandidateText = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('')
   if (!rawCandidateText) {
     throw new Error('Gemini returned an empty response')
   }
