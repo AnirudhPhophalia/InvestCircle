@@ -1,6 +1,7 @@
 // Populates the database with a small demo dataset. Re-run any time with `npm run seed`.
 import bcrypt from 'bcrypt'
 import db from './db.js'
+import { addDemoExtras } from './demoExtras.js'
 
 const users = [
   { email: 'lakshay@investcircle.dev', displayName: 'Lakshay Sachdeva', handle: 'lakshay_sachdeva', badge: 'Verified SEBI Analyst', bio: 'SEBI-registered research analyst covering IT services and semiconductors.' },
@@ -16,31 +17,7 @@ const posts = [
   { by: 'ishan_jha', title: 'Fed rate hold impact on banking sector Net Interest Margins', body: "The 'higher for longer' rhetoric is reshaping expectations for regional and major banks. Deposit betas are catching up faster than modeled.", tickers: 'JPM,BAC' },
   { by: 'lakshay_sachdeva', title: 'Is INFY overvalued at these levels?', body: 'Guidance cut last quarter still weighing on sentiment. Valuation looks fair relative to peers but growth visibility is the concern.', tickers: 'INFY' },
 
-  // Calls on real company news from Nov 27-28, 2026, dated a week back so the
-  // Gemini accuracy check has something to verify against what the stocks did
-  // next. Mixed on purpose: some calls were right, some wrong.
-  { by: 'lakshay_sachdeva', hoursAgo: 165, tickers: 'AMD', title: 'AMD down 24% in a month — this is the entry, not the exit', body: 'AMD fell 24% through Nov 27 in the AI chip selloff, weeks after a record Q3, and Erste just downgraded it to Hold on valuation. But management says demand is still higher than supply, and its hardware now powers Oak Ridge\'s new Lux AI factory. Bullish: I expect AMD to recover a good part of the drop over the next couple of weeks.' },
-  { by: 'lakshay_sachdeva', hoursAgo: 160, tickers: 'MSFT', title: 'MSFT: the Office moat is getting tested, staying cautious', body: 'A near 24-hour Microsoft 365 outage hit Outlook, Teams and Copilot, and Anthropic\'s new productivity tools are going straight at Office. Enterprise switching is slow, but sentiment matters short term. Bearish: I expect MSFT to underperform and drift lower from ~$493 over the coming week.' },
-  { by: 'lakshay_sachdeva', hoursAgo: 150, tickers: 'TSLA', title: 'Tesla\'s 16% week looks stretched going into the AGM', body: 'Tesla ran 16% in a week on the new self-driving software, but a $2.2 trillion fund is opposing Musk\'s pay package ahead of next week\'s AGM and the valuation is still sky-high. Bearish short term: I expect TSLA to give back some of this rally from $400.' },
-  { by: 'anirudh_phophalia', hoursAgo: 162, tickers: 'GOOGL', title: 'GOOGL near its 52-week low — buying the dip', body: 'Street is fixated on Alphabet\'s capex, but Gemini is clearly changing how people shop (Black Friday online spend hit $13.1B). Price near $275 is close to the 52-week low. Bullish: going long, looking for a bounce above $290 within a week or two.' },
-  { by: 'anirudh_phophalia', hoursAgo: 155, tickers: 'WMT', title: 'Walmart just had its best month in 25 years — riding the momentum', body: 'Walmart is now a $1 trillion stock after its best month in over 25 years. Yes, 51x earnings is rich, but momentum like this usually carries. Bullish: adding at ~$133, expecting continuation into December.' },
-  { by: 'anirudh_phophalia', hoursAgo: 146, tickers: 'AAPL', title: 'AAPL setting up near a buy point', body: 'Apple is one of the Dow names showing strong relative strength and sitting near a buy point (~$358). The OpenAI countersuit is noise for the stock. Bullish: expecting a breakout to new highs this week.' },
-  { by: 'aarav_arora', hoursAgo: 164, tickers: 'TSLA', title: 'Tesla up 16% on self-driving — I think it keeps going', body: 'First real conviction call from me. Tesla rallied 16% this week on the new self-driving software and Rivian is up 18% with it, with Autonomy & AI Day coming next. Bullish: I think TSLA goes higher from $400 into the event.' },
-  { by: 'aarav_arora', hoursAgo: 158, tickers: 'AMZN', title: 'Amazon down 13% — the AWS backlog says buy', body: 'Amazon has sold off 13% on the $220B AI spending plan, but there is a $578B cloud backlog behind it and Discovery Capital just doubled its stake. Bullish: buying around $254, expecting it to climb back over the next weeks.' },
-  { by: 'aarav_arora', hoursAgo: 148, tickers: 'META', title: 'Meta +12% on Muse talks with Amazon — chasing this', body: 'Meta rose 12% in a week on reports Amazon may let its Muse agent back into the store, plus the JD Sports Muse partnership. Bullish: expecting another leg up from ~$629 this coming week.' },
 ]
-
-// Who follows whom is picked at random on each seed run: everyone follows
-// exactly two of the other people.
-function randomFollows(handles) {
-  return handles.flatMap((h) =>
-    handles
-      .filter((other) => other !== h)
-      .sort(() => Math.random() - 0.5)
-      .slice(0, 2)
-      .map((followee) => [h, followee])
-  )
-}
 
 const comments = [
   { onPostIndex: 0, by: 'anirudh_phophalia', body: 'Agree on the margin story, but order book growth is decelerating YoY.' }, // 0
@@ -53,15 +30,6 @@ const comments = [
   { onPostIndex: 2, by: 'lakshay_sachdeva', body: 'JPM is more insulated given their wholesale banking mix.' }, // 7
   { onPostIndex: 2, replyTo: 7, by: 'anirudh_phophalia', body: 'BAC still looks cheap on P/B though, feels overdone on the downside.' }, // 8
   { onPostIndex: 3, by: 'anirudh_phophalia', body: 'Guidance cut was brutal, but valuation is finally reasonable at 22x.' }, // 9
-  { onPostIndex: 4, by: 'ishan_jha', hoursAgo: 163, body: 'Brave call. I would wait for the selloff to settle before buying AMD.' }, // 10
-  { onPostIndex: 4, replyTo: 10, by: 'lakshay_sachdeva', hoursAgo: 161, body: 'Fair, but demand > supply is not something you hear in a real downturn. Sizing in slowly.' }, // 11
-  { onPostIndex: 5, by: 'aarav_arora', hoursAgo: 157, body: 'Agree. I think MSFT stays weak until they show the outages are fixed.' }, // 12
-  { onPostIndex: 6, by: 'aarav_arora', hoursAgo: 149, body: 'Disagree — I think the self-driving rally has more room. Still long TSLA.' }, // 13
-  { onPostIndex: 7, by: 'ishan_jha', hoursAgo: 160, body: 'Alphabet near a 52-week low with Gemini growing feels like a gift. Bullish too.' }, // 14
-  { onPostIndex: 8, by: 'lakshay_sachdeva', hoursAgo: 152, body: '51x earnings with thin cash flow — I would be taking profits on WMT here, not adding.' }, // 15
-  { onPostIndex: 9, by: 'ishan_jha', hoursAgo: 144, body: 'The OpenAI countersuit could weigh on AAPL more than you think. Cautious here.' }, // 16
-  { onPostIndex: 11, by: 'anirudh_phophalia', hoursAgo: 156, body: 'Amazon is my favourite mega-cap right now, bullish with you.' }, // 17
-  { onPostIndex: 12, by: 'lakshay_sachdeva', hoursAgo: 146, body: 'After a 12% week I would not chase META — expecting it to stall around here.' }, // 18
 ]
 
 const commentReactions = [
@@ -163,8 +131,6 @@ Several brokerages cut their price targets following the results, though most ma
 
 const hoursAgo = (h = 0) => new Date(Date.now() - h * 3600 * 1000)
 
-const follows = randomFollows(users.map((u) => u.handle))
-
 const client = await db.connect()
 try {
   await client.query('BEGIN')
@@ -189,9 +155,6 @@ try {
     userIdByHandle[u.handle] = rows[0].id
   }
 
-  for (const [follower, followee] of follows) {
-    await client.query('INSERT INTO follows (follower_id, followee_id) VALUES ($1, $2)', [userIdByHandle[follower], userIdByHandle[followee]])
-  }
 
   const postIds = []
   for (const p of posts) {
@@ -305,6 +268,7 @@ try {
   }
 
   await client.query('COMMIT')
+  await addDemoExtras(client) // follows + the dated Nov 27-28 calls (own transaction)
 } catch (err) {
   await client.query('ROLLBACK')
   throw err
@@ -312,6 +276,6 @@ try {
   client.release()
 }
 
-console.log(`Seeded ${users.length} users, ${posts.length} posts, ${follows.length} follows, ${news.length} news items, and initial notifications.`)
+console.log(`Seeded ${users.length} users, ${posts.length} base posts (+ demo calls and follows), ${news.length} news items, and initial notifications.`)
 console.log(`Log in as any of: ${users.map((u) => u.email).join(', ')} — password: ${PASSWORD}`)
 await db.end()

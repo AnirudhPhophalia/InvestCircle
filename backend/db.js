@@ -1,4 +1,5 @@
 import pg from 'pg'
+import { addDemoExtras } from './demoExtras.js'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -33,5 +34,18 @@ const pool = new pg.Pool({
 })
 
 await pool.query(readFileSync(path.join(dir, 'schema.sql'), 'utf8'))
+
+// Non-destructive demo data (follows, dated calls) for databases seeded before
+// it existed, e.g. production. Never blocks startup.
+{
+  const client = await pool.connect()
+  try {
+    await addDemoExtras(client)
+  } catch (err) {
+    console.error('Adding demo extras failed:', err.message)
+  } finally {
+    client.release()
+  }
+}
 
 export default pool
